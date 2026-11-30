@@ -10,21 +10,18 @@ afterEach(() => {
 });
 
 describe('Footer feedback link', () => {
-  it('uses the shared service URL when VITE_FEEDBACK_API_URL is not set', async () => {
+  it('links to GitHub Issues without calling the API when VITE_FEEDBACK_API_URL is not set', () => {
     vi.stubEnv('VITE_FEEDBACK_API_URL', '');
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     render(<Footer />);
-    fireEvent.click(screen.getByRole('button', { name: 'Feedback' }));
-    fireEvent.change(screen.getByLabelText('Feedback description'), {
-      target: { value: 'Please add dark mode' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      'https://lqzplpy842.execute-api.eu-south-2.amazonaws.com/api/feedback'
-    );
+    const link = screen.getByRole('link', { name: 'Feedback' });
+    expect(link.getAttribute('href')).toBe('https://github.com/alazaroc/read-worthy/issues/new');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    fireEvent.click(link);
+    expect(screen.queryByLabelText('Feedback description')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('sits between GitHub and the version when configured', () => {

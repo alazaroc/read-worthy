@@ -3,13 +3,12 @@ import { X } from 'lucide-react';
 import GithubIcon from './ui/GithubIcon';
 import FeedbackModal from './FeedbackModal';
 
-// Shared feedback-to-github service, same default as the other apps of the portfolio.
-const DEFAULT_FEEDBACK_API_URL = 'https://lqzplpy842.execute-api.eu-south-2.amazonaws.com';
-const getFeedbackApiUrl = () =>
-  (import.meta.env.VITE_FEEDBACK_API_URL as string | undefined) || DEFAULT_FEEDBACK_API_URL;
+// Optional feedback service, set at deploy time. Without it, "Feedback" links to GitHub Issues.
+const getFeedbackApiUrl = () => (import.meta.env.VITE_FEEDBACK_API_URL as string | undefined) || '';
 
 const APP_VERSION = 'v1.2.0';
 const REPO_URL = 'https://github.com/alazaroc/read-worthy';
+const ISSUES_URL = `${REPO_URL}/issues/new`;
 const BLOG_URL = 'https://www.playingaws.com';
 const GITHUB_URL = 'https://github.com/alazaroc';
 const LINKEDIN_URL = 'https://www.linkedin.com/in/alejandrolazaro';
@@ -45,20 +44,27 @@ export default function Footer() {
           <span aria-hidden className="text-gray-300">
             ·
           </span>
-          {FEEDBACK_API_URL && (
-            <>
-              <button
-                type="button"
-                onClick={() => setFeedbackOpen(true)}
-                className="font-medium text-gray-600 hover:text-indigo-600"
-              >
-                Feedback
-              </button>
-              <span aria-hidden className="text-gray-300">
-                ·
-              </span>
-            </>
+          {FEEDBACK_API_URL ? (
+            <button
+              type="button"
+              onClick={() => setFeedbackOpen(true)}
+              className="font-medium text-gray-600 hover:text-indigo-600"
+            >
+              Feedback
+            </button>
+          ) : (
+            <a
+              href={ISSUES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-gray-600 hover:text-indigo-600"
+            >
+              Feedback
+            </a>
           )}
+          <span aria-hidden className="text-gray-300">
+            ·
+          </span>
           <span>{APP_VERSION}</span>
         </nav>
       </footer>

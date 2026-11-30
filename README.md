@@ -70,6 +70,8 @@ An optional [browser extension](browser-extension/README.md) adds a one-click bu
 
 It's open source and built to be copied — self-host it on your own AWS account in about 20 minutes. See **[INSTALL.md](INSTALL.md)** to deploy and **[CONTRIBUTING.md](CONTRIBUTING.md)** to hack on it. Issues and PRs are welcome.
 
+Optional: set the `FEEDBACK_API_URL` GitHub variable (build-time `VITE_FEEDBACK_API_URL`) to point the footer's Feedback form at your own feedback service; left empty, the link goes to this repo's GitHub Issues.
+
 ## What Read Worthy is not
 
 It optimizes for **attention saved**, not content stored — so it deliberately leaves things out. It is **not** a bookmark manager, **not** a read-it-later app, **not** an RSS reader, and **not** a general knowledge base. Every decision answers one question: _what deserves this user's attention, and why?_ Changes that turn it into one of those are out of scope.

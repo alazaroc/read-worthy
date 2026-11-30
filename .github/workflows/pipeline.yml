@@ -197,3 +197,5 @@ jobs:
             deploy-prod-
       - name: Deploy to PROD environment
         run: ENV=prod bash scripts/deploy.sh all
+        env:
+          FEEDBACK_API_URL: ${{ vars.FEEDBACK_API_URL }}
