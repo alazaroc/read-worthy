@@ -10,11 +10,8 @@ on:
       - "docs/**"
       - "LICENSE"
   pull_request:
+    # No paths-ignore: main requires Lint, Tests and Build, so docs-only PRs must run them.
     branches: [main, develop]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "LICENSE"
   workflow_dispatch:
 
 permissions:
