@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import GithubIcon from './ui/GithubIcon';
+import FeedbackModal from './FeedbackModal';
+
+// Feedback link is hidden when the shared feedback-to-github service URL is not configured.
+const getFeedbackApiUrl = () => (import.meta.env.VITE_FEEDBACK_API_URL as string | undefined) || '';
 
 const APP_VERSION = 'v1.2.0';
 const REPO_URL = 'https://github.com/alazaroc/read-worthy';
@@ -10,6 +14,8 @@ const LINKEDIN_URL = 'https://www.linkedin.com/in/alejandrolazaro';
 
 export default function Footer() {
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const FEEDBACK_API_URL = getFeedbackApiUrl();
 
   return (
     <>
@@ -37,11 +43,28 @@ export default function Footer() {
           <span aria-hidden className="text-gray-300">
             ·
           </span>
+          {FEEDBACK_API_URL && (
+            <>
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(true)}
+                className="font-medium text-gray-600 hover:text-indigo-600"
+              >
+                Feedback
+              </button>
+              <span aria-hidden className="text-gray-300">
+                ·
+              </span>
+            </>
+          )}
           <span>{APP_VERSION}</span>
         </nav>
       </footer>
 
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
+      {feedbackOpen && FEEDBACK_API_URL && (
+        <FeedbackModal apiUrl={FEEDBACK_API_URL} onClose={() => setFeedbackOpen(false)} />
+      )}
     </>
   );
 }
