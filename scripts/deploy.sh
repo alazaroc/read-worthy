@@ -184,9 +184,7 @@ deploy_frontend() {
     --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text)
 
   # Endpoints are baked into the build → if they change (e.g. a new API URL), redeploy.
-  # Optional shared feedback-to-github URL (GitHub variable FEEDBACK_API_URL); empty hides the footer link.
-  FEEDBACK_API_URL="${FEEDBACK_API_URL:-}"
-  fp=$(fingerprint "${API_URL}|${USER_POOL_ID}|${USER_POOL_CLIENT_ID}|${COGNITO_DOMAIN}|${FEEDBACK_API_URL}" frontend shared package-lock.json)
+  fp=$(fingerprint "${API_URL}|${USER_POOL_ID}|${USER_POOL_CLIENT_ID}|${COGNITO_DOMAIN}" frontend shared package-lock.json)
   if ! changed "frontend-$ENV" "$fp"; then
     echo "▶ Frontend unchanged — skipping (set FORCE_DEPLOY=true to force)"
     return
@@ -200,7 +198,6 @@ deploy_frontend() {
     VITE_USER_POOL_CLIENT_ID="$USER_POOL_CLIENT_ID" \
     VITE_API_URL="$API_URL" \
     VITE_COGNITO_DOMAIN="$COGNITO_DOMAIN" \
-    VITE_FEEDBACK_API_URL="$FEEDBACK_API_URL" \
     npm run build -w frontend
 
   echo "▶ Sync to s3://$BUCKET"

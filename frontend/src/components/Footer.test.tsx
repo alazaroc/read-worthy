@@ -10,11 +10,21 @@ afterEach(() => {
 });
 
 describe('Footer feedback link', () => {
-  it('is hidden when VITE_FEEDBACK_API_URL is not set', () => {
+  it('uses the shared service URL when VITE_FEEDBACK_API_URL is not set', async () => {
     vi.stubEnv('VITE_FEEDBACK_API_URL', '');
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    vi.stubGlobal('fetch', fetchMock);
     render(<Footer />);
-    expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'About' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Feedback' }));
+    fireEvent.change(screen.getByLabelText('Feedback description'), {
+      target: { value: 'Please add dark mode' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      'https://lqzplpy842.execute-api.eu-south-2.amazonaws.com/api/feedback'
+    );
   });
 
   it('sits between GitHub and the version when configured', () => {

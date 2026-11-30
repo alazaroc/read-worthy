@@ -3,8 +3,10 @@ import { X } from 'lucide-react';
 import GithubIcon from './ui/GithubIcon';
 import FeedbackModal from './FeedbackModal';
 
-// Feedback link is hidden when the shared feedback-to-github service URL is not configured.
-const getFeedbackApiUrl = () => (import.meta.env.VITE_FEEDBACK_API_URL as string | undefined) || '';
+// Shared feedback-to-github service, same default as the other apps of the portfolio.
+const DEFAULT_FEEDBACK_API_URL = 'https://lqzplpy842.execute-api.eu-south-2.amazonaws.com';
+const getFeedbackApiUrl = () =>
+  (import.meta.env.VITE_FEEDBACK_API_URL as string | undefined) || DEFAULT_FEEDBACK_API_URL;
 
 const APP_VERSION = 'v1.2.0';
 const REPO_URL = 'https://github.com/alazaroc/read-worthy';
