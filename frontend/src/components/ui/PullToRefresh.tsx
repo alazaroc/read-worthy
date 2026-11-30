@@ -9,6 +9,25 @@ interface PullToRefreshProps {
 // El documento (window) es quien hace scroll en esta app, no el contenedor.
 const getScrollTop = (el: HTMLElement) => Math.max(el.scrollTop, window.scrollY);
 
+// Un gesto que empieza dentro de un modal/panel superpuesto pertenece a ese
+// elemento (scroll interno), no a la página: no debe disparar el refresco.
+const OVERLAY_SELECTOR = '[role="dialog"], [aria-modal="true"], [data-no-pull-refresh]';
+const OVERLAY_MIN_COVERAGE = 0.9;
+
+function startsInsideOverlay(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(OVERLAY_SELECTOR)) return true;
+  for (let el: Element | null = target; el; el = el.parentElement) {
+    if (getComputedStyle(el).position !== 'fixed') continue;
+    const rect = el.getBoundingClientRect();
+    const coversViewport =
+      rect.width >= window.innerWidth * OVERLAY_MIN_COVERAGE &&
+      rect.height >= window.innerHeight * OVERLAY_MIN_COVERAGE;
+    if (coversViewport) return true;
+  }
+  return false;
+}
+
 const THRESHOLD = 70;
 const MAX_PULL = 110;
 
@@ -25,6 +44,7 @@ export default function PullToRefresh({ scrollRef, children }: PullToRefreshProp
 
   const handleTouchStart = useCallback(
     (e: TouchEvent) => {
+      if (startsInsideOverlay(e.target)) return;
       const el = scrollRef.current;
       if (!el || getScrollTop(el) > 5) return;
       touchStartY.current = e.touches[0].clientY;
