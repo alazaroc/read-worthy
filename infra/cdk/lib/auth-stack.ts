@@ -104,6 +104,8 @@ export class AuthStack extends cdk.Stack {
         attributeMapping: {
           email: cognito.ProviderAttribute.GOOGLE_EMAIL,
           fullname: cognito.ProviderAttribute.GOOGLE_NAME,
+          // Profile photo URL → `picture` claim in the ID token (header avatar).
+          profilePicture: cognito.ProviderAttribute.GOOGLE_PICTURE,
           // email_verified matters for account linking: we trust Google verified the email.
           emailVerified: cognito.ProviderAttribute.other('email_verified'),
         },
@@ -148,7 +150,7 @@ export class AuthStack extends cdk.Stack {
           }
         : {}),
       readAttributes: new cognito.ClientAttributes()
-        .withStandardAttributes({ email: true, emailVerified: true })
+        .withStandardAttributes({ email: true, emailVerified: true, profilePicture: true })
         .withCustomAttributes('role'),
       writeAttributes: new cognito.ClientAttributes()
         .withStandardAttributes({ email: true })
