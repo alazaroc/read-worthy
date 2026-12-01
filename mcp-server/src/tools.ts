@@ -1,5 +1,5 @@
 /**
- * The three Read Worthy MCP tools.
+ * The four Read Worthy MCP tools.
  *
  * Each tool is a thin wrapper over a single deployed API endpoint — this server
  * never scores or classifies anything itself. Input is validated with zod; the
@@ -9,7 +9,7 @@
 
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { KizApiClient, KnowledgeDocument } from './api.js';
+import type { DocumentPatch, KizApiClient, KnowledgeDocument } from './api.js';
 
 export const RECOMMENDATION_STATES = ['READ', 'SKIM', 'SKIP'] as const;
 
@@ -23,7 +23,31 @@ export const submitUrlsInput = {
 } as const;
 
 export const listRecommendationsInput = {
-  state: z.enum(RECOMMENDATION_STATES).optional(),
+  state: z
+    .enum(RECOMMENDATION_STATES)
+    .optional()
+    .describe('Only documents with this recommendation. Omit for all.'),
+  includeArchived: z
+    .boolean()
+    .optional()
+    .describe('Also return archived documents (default false).'),
+  cursor: z
+    .string()
+    .optional()
+    .describe('The nextCursor of a previous call, to fetch the next page.'),
+} as const;
+
+const label = z.string().trim().min(1).max(40);
+
+export const organizeDocumentInput = {
+  documentId: z.string().min(1, 'documentId is required'),
+  archived: z
+    .boolean()
+    .optional()
+    .describe('true archives (hidden from the library, reversible), false unarchives.'),
+  starred: z.boolean().optional().describe('true marks it "to read", false removes the mark.'),
+  addLabels: z.array(label).max(10).optional().describe('Labels to add; existing ones are kept.'),
+  removeLabels: z.array(label).max(10).optional().describe('Labels to remove.'),
 } as const;
 
 export const explainDocumentInput = {
@@ -33,6 +57,16 @@ export const explainDocumentInput = {
 export const submitUrlsSchema = z.object(submitUrlsInput);
 export const listRecommendationsSchema = z.object(listRecommendationsInput);
 export const explainDocumentSchema = z.object(explainDocumentInput);
+export const organizeDocumentSchema = z
+  .object(organizeDocumentInput)
+  .refine(
+    (v) =>
+      v.archived !== undefined ||
+      v.starred !== undefined ||
+      (v.addLabels?.length ?? 0) > 0 ||
+      (v.removeLabels?.length ?? 0) > 0,
+    { message: 'Nothing to change: pass archived, starred, addLabels or removeLabels' }
+  );
 
 /** A text-only MCP tool result. */
 export interface ToolResult {
@@ -56,8 +90,17 @@ function summarizeDocument(doc: KnowledgeDocument): Record<string, unknown> {
     title,
     url: doc.canonicalUrl ?? doc.rawUrl,
     status: doc.status,
+    summary: doc.extraction?.summary ?? null,
+    topics: doc.extraction?.topics ?? [],
+    starred: Boolean(doc.starred),
+    archived: Boolean(doc.archived),
+    labels: doc.userLabels ?? [],
+    readingMinutes: doc.readingMinutes ?? null,
+    addedAt: doc.createdAt ?? null,
   };
 }
+
+const isRealDocument = (doc: KnowledgeDocument) => !doc.documentId.includes('#');
 
 // ── Handlers (pure wrappers over the API client) ─────────────────────────────
 
@@ -80,10 +123,13 @@ export async function handleListRecommendations(
   client: KizApiClient,
   args: z.infer<typeof listRecommendationsSchema>
 ): Promise<ToolResult> {
-  const library = await client.listDocuments(args.state);
+  const library = await client.listDocuments(args.state, args.cursor);
+  const documents = (library.documents ?? [])
+    .filter(isRealDocument)
+    .filter((d) => args.includeArchived || !d.archived);
   return text({
     counts: library.counts,
-    documents: (library.documents ?? []).map(summarizeDocument),
+    documents: documents.map(summarizeDocument),
     nextCursor: library.nextCursor ?? null,
   });
 }
@@ -106,6 +152,36 @@ export async function handleExplainDocument(
   });
 }
 
+/** Merge label additions/removals into the current set (the API replaces it whole). */
+export function mergeLabels(
+  current: string[],
+  add: string[] = [],
+  remove: string[] = []
+): string[] {
+  const removed = new Set(remove.map((l) => l.toLowerCase()));
+  const out: string[] = [];
+  for (const l of [...current, ...add]) {
+    if (removed.has(l.toLowerCase())) continue;
+    if (!out.some((o) => o.toLowerCase() === l.toLowerCase())) out.push(l);
+  }
+  return out;
+}
+
+export async function handleOrganizeDocument(
+  client: KizApiClient,
+  args: z.infer<typeof organizeDocumentSchema>
+): Promise<ToolResult> {
+  const patch: DocumentPatch = {};
+  if (args.archived !== undefined) patch.archived = args.archived;
+  if (args.starred !== undefined) patch.starred = args.starred;
+  if (args.addLabels?.length || args.removeLabels?.length) {
+    const current = await client.getDocument(args.documentId);
+    patch.userLabels = mergeLabels(current.userLabels ?? [], args.addLabels, args.removeLabels);
+  }
+  const doc = await client.updateDocument(args.documentId, patch);
+  return text(summarizeDocument(doc));
+}
+
 /** Static metadata for every tool — reused by the server and by tests. */
 export const TOOL_DEFINITIONS = [
   {
@@ -123,8 +199,11 @@ export const TOOL_DEFINITIONS = [
     name: 'list_recommendations',
     title: 'List Read Worthy recommendations',
     description:
-      'List the analyzed documents with their recommendation state (READ/SKIM/SKIP), ' +
-      'MKV score, and title/url. Optionally filter by state. Maps to GET /documents.',
+      'List one page (up to 100) of documents with their recommendation state ' +
+      '(READ/SKIM/SKIP), MKV score, title/url, a short summary of what the article is about, ' +
+      'topics, starred/archived flags, labels and when it was added. Archived documents are ' +
+      'left out unless includeArchived is true. When nextCursor is not null, call again with ' +
+      'it to get the rest. Maps to GET /documents.',
     inputSchema: listRecommendationsInput,
     schema: listRecommendationsSchema,
     handler: handleListRecommendations,
@@ -138,6 +217,19 @@ export const TOOL_DEFINITIONS = [
     inputSchema: explainDocumentInput,
     schema: explainDocumentSchema,
     handler: handleExplainDocument,
+  },
+  {
+    name: 'organize_document',
+    title: 'Archive, star or label a Read Worthy document',
+    description:
+      'Change how one document is organized: archive or unarchive it (reversible, it never ' +
+      'deletes), mark or unmark it "to read" (starred), and add or remove the user\'s own ' +
+      'labels. Before archiving several documents, show the user the list and get their ' +
+      'confirmation: a SKIP verdict alone is not a reason to archive. Maps to ' +
+      'PATCH /documents/{documentId}. Returns the updated document.',
+    inputSchema: organizeDocumentInput,
+    schema: organizeDocumentSchema,
+    handler: handleOrganizeDocument,
   },
 ] as const;
 
@@ -155,7 +247,7 @@ function safe<A>(fn: (client: KizApiClient, args: A) => Promise<ToolResult>, cli
   };
 }
 
-/** Register all three tools on an McpServer bound to the given API client. */
+/** Register all the tools on an McpServer bound to the given API client. */
 export function registerTools(server: McpServer, client: KizApiClient): void {
   for (const def of TOOL_DEFINITIONS) {
     server.registerTool(

@@ -7,19 +7,21 @@
  * exposes three tools over stdio: submit_urls, list_recommendations,
  * explain_document.
  *
- * Env (see src/config.ts): KIZ_API_URL + (KIZ_ID_TOKEN | KIZ_EMAIL+KIZ_PASSWORD
- * +KIZ_COGNITO_CLIENT_ID).
+ * Env (see src/config.ts): KIZ_API_URL + (KIZ_REFRESH_TOKEN | KIZ_ID_TOKEN |
+ * KIZ_EMAIL+KIZ_PASSWORD) + KIZ_COGNITO_CLIENT_ID. With no env, it reads the
+ * credentials file `kiz-login` saved (see src/credentials.ts).
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadConfig, ConfigError } from './config.js';
+import { readSavedCredentials, savedAsEnv } from './credentials.js';
 import { createTokenProvider } from './auth.js';
 import { KizApiClient } from './api.js';
 import { registerTools } from './tools.js';
 
 async function main(): Promise<void> {
-  const config = loadConfig();
+  const config = loadConfig({ ...savedAsEnv(readSavedCredentials()), ...process.env });
 
   // Resolve a token provider up front so misconfiguration fails fast and
   // loudly, before any tool call. In password mode it mints the first token
@@ -34,7 +36,7 @@ async function main(): Promise<void> {
 
   const server = new McpServer({
     name: 'read-worthy',
-    version: '1.0.1',
+    version: '1.1.0',
   });
 
   registerTools(server, client);

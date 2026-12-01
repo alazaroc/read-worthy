@@ -1,6 +1,6 @@
 {
   "name": "read-worthy-mcp-server",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "description": "MCP server exposing Read Worthy to any Kiro agent — a thin client of the deployed API (submit URLs, list recommendations, explain a document).",
   "keywords": [

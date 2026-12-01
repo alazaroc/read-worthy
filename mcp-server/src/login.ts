@@ -5,15 +5,19 @@
  *
  * It asks for your email and password ONCE (the password is read without echo),
  * performs a single Cognito `USER_PASSWORD_AUTH` exchange, and prints the
- * refresh token plus a ready-to-paste `mcpServers` block. Nothing is written to
- * disk by default — you copy the refresh token into your MCP config (or an env
- * var / secret manager). The password is never stored and never leaves this
- * process.
+ * refresh token. When KIZ_API_URL is set it also SAVES the refresh token, client
+ * id and API URL to a local credentials file (mode 0600, see credentials.ts), so
+ * the MCP client config needs no env at all. The password is never stored and
+ * never leaves this process.
  *
  * Usage:
  *   KIZ_COGNITO_CLIENT_ID=<app-client-id> \
  *   KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
- *   node mcp-server/dist/login.js
+ *   node mcp-server/dist/login.js [--from-browser]
+ *
+ * --from-browser: for Google sign-in (no app password). Instead of a password
+ * it asks you to paste the refresh token of your signed-in browser session (a
+ * one-line console snippet copies it) and verifies it with Cognito.
  *
  * Optional env: KIZ_COGNITO_REGION (default eu-south-2), KIZ_EMAIL (skips the
  * email prompt).
@@ -21,6 +25,7 @@
 
 import { createInterface } from 'node:readline';
 import { stdin, stdout, stderr, env, exit } from 'node:process';
+import { writeSavedCredentials } from './credentials.js';
 import {
   CognitoIdentityProviderClient,
   InitiateAuthCommand,
@@ -76,6 +81,85 @@ function askHidden(question: string): Promise<string> {
   });
 }
 
+/** Email + password sign-in (USER_PASSWORD_AUTH) → refresh token. */
+async function tokenFromPassword(
+  client: CognitoIdentityProviderClient,
+  clientId: string
+): Promise<string> {
+  const email = env.KIZ_EMAIL?.trim() || (await ask('Email: '));
+  if (!email) fail('An email is required.');
+  const password = await askHidden('Password (hidden): ');
+  if (!password) fail('A password is required.');
+
+  let response;
+  try {
+    response = await client.send(
+      new InitiateAuthCommand({
+        AuthFlow: 'USER_PASSWORD_AUTH',
+        ClientId: clientId,
+        AuthParameters: { USERNAME: email, PASSWORD: password },
+      })
+    );
+  } catch (err) {
+    fail(
+      `Cognito sign-in failed: ${err instanceof Error ? err.message : String(err)}. ` +
+        'If you sign in with Google, run `kiz-login --from-browser` instead.'
+    );
+  }
+
+  const refreshToken = response.AuthenticationResult?.RefreshToken;
+  if (!refreshToken) {
+    const challenge = response.ChallengeName ? ` (challenge: ${response.ChallengeName})` : '';
+    fail(
+      `Cognito returned no refresh token${challenge}. The account may need a password change ` +
+        'or MFA; complete it in the app first, then run kiz-login again.'
+    );
+  }
+  return refreshToken;
+}
+
+// One line for the browser console on the app's page: copies the refresh token
+// of the current web session to the clipboard (Chrome/Edge/Brave `copy()`).
+const BROWSER_SNIPPET =
+  "copy(Object.entries(localStorage).find(([k]) => k.endsWith('.refreshToken'))[1])";
+
+/**
+ * Google (or any) web sign-in → reuse the refresh token of the app's browser
+ * session. Works for accounts with no app password. Verified with Cognito
+ * (REFRESH_TOKEN_AUTH) before it is saved, so a bad paste fails here.
+ */
+async function tokenFromBrowser(
+  client: CognitoIdentityProviderClient,
+  clientId: string
+): Promise<string> {
+  stderr.write(
+    '\n1. Open the app signed in (e.g. https://read.playingaws.com/app).\n' +
+      '2. Open the developer tools console (Cmd+Option+J / Ctrl+Shift+J) and run:\n\n' +
+      `   ${BROWSER_SNIPPET}\n\n` +
+      '   The console prints "undefined": that is normal, the token is now in your clipboard.\n' +
+      '3. Paste it here (it is not shown) and press Enter.\n\n'
+  );
+  const refreshToken = (await askHidden('Refresh token (hidden): ')).replace(/^"|"$/g, '');
+  if (!refreshToken) fail('A refresh token is required.');
+
+  try {
+    const r = await client.send(
+      new InitiateAuthCommand({
+        AuthFlow: 'REFRESH_TOKEN_AUTH',
+        ClientId: clientId,
+        AuthParameters: { REFRESH_TOKEN: refreshToken },
+      })
+    );
+    if (!r.AuthenticationResult?.IdToken) fail('Cognito did not accept that token.');
+  } catch (err) {
+    fail(
+      `Cognito rejected the token: ${err instanceof Error ? err.message : String(err)}. ` +
+        'Copy it again from a page where you are signed in.'
+    );
+  }
+  return refreshToken;
+}
+
 async function main(): Promise<void> {
   const clientId = env.KIZ_COGNITO_CLIENT_ID?.trim();
   if (!clientId) {
@@ -87,62 +171,47 @@ async function main(): Promise<void> {
   const region = env.KIZ_COGNITO_REGION?.trim() || env.AWS_REGION?.trim() || 'eu-south-2';
   const apiUrl = env.KIZ_API_URL?.trim();
 
-  const email = env.KIZ_EMAIL?.trim() || (await ask('Email: '));
-  if (!email) fail('An email is required.');
-  const password = await askHidden('Password (hidden): ');
-  if (!password) fail('A password is required.');
-
   const client = new CognitoIdentityProviderClient({ region });
-  let response;
-  try {
-    response = await client.send(
-      new InitiateAuthCommand({
-        AuthFlow: 'USER_PASSWORD_AUTH',
-        ClientId: clientId,
-        AuthParameters: { USERNAME: email, PASSWORD: password },
-      })
-    );
-  } catch (err) {
-    fail(`Cognito sign-in failed: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  const fromBrowser = process.argv.includes('--from-browser');
+  const refreshToken = fromBrowser
+    ? await tokenFromBrowser(client, clientId)
+    : await tokenFromPassword(client, clientId);
 
-  const refreshToken = response.AuthenticationResult?.RefreshToken;
-  if (!refreshToken) {
-    const challenge = response.ChallengeName ? ` (challenge: ${response.ChallengeName})` : '';
-    fail(
-      `Cognito returned no refresh token${challenge}. The account may need a password change ` +
-        'or MFA; complete it in the app first, then run kiz-login again.'
-    );
-  }
-
-  // Success: the refresh token goes to STDOUT so it can be piped/captured; the
-  // human-readable guidance goes to STDERR so it does not pollute a pipe.
-  stderr.write('\n✅ Signed in. Your password was NOT stored.\n\n');
-  stderr.write('Paste this into your MCP client config (no password on disk):\n\n');
   stderr.write(
-    JSON.stringify(
-      {
-        mcpServers: {
-          'read-worthy': {
-            command: 'node',
-            args: ['/absolute/path/to/mcp-server/dist/index.js'],
-            env: {
-              KIZ_API_URL: apiUrl ?? 'https://<api-id>.execute-api.<region>.amazonaws.com',
-              KIZ_COGNITO_CLIENT_ID: clientId,
-              KIZ_REFRESH_TOKEN: refreshToken,
+    fromBrowser
+      ? '\n✅ Token verified with Cognito.\n'
+      : '\n✅ Signed in. Your password was NOT stored.\n'
+  );
+
+  if (apiUrl) {
+    const file = writeSavedCredentials({ apiUrl, clientId, refreshToken, region });
+    stderr.write(
+      `\nSaved the refresh token to ${file} (owner-only permissions).\n` +
+        'Your MCP client config now needs no env:\n\n' +
+        JSON.stringify(
+          {
+            mcpServers: {
+              'read-worthy': {
+                command: 'node',
+                args: [process.argv[1].replace(/login\.js$/, 'index.js')],
+              },
             },
           },
-        },
-      },
-      null,
-      2
-    )
-  );
+          null,
+          2
+        ) +
+        '\n\nThe token lasts 30 days. Run kiz-login again to renew it; delete the file to revoke ' +
+        'local access.\n'
+    );
+    return;
+  }
+
+  // No API URL: nothing to save. Print the token for the user to place in
+  // KIZ_REFRESH_TOKEN (raw on stdout for scripting; guidance on stderr).
   stderr.write(
-    '\n\nThe refresh token lasts 30 days and is revocable from Cognito (it is NOT your ' +
-      'password). The server exchanges it for fresh id tokens automatically.\n'
+    '\nKIZ_API_URL was not set, so nothing was saved. Put this in KIZ_REFRESH_TOKEN ' +
+      '(with KIZ_COGNITO_CLIENT_ID and KIZ_API_URL) in your MCP client config:\n\n'
   );
-  // Raw token on stdout for scripting (e.g. store it in a secret manager).
   stdout.write(`${refreshToken}\n`);
 }
 

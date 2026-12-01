@@ -51,9 +51,14 @@ function clientWith(fetchImpl: FetchLike): KizApiClient {
 
 // ── 1. Contract: three tools with the expected names + schemas ───────────────
 
-test('exposes exactly the three expected tools', () => {
+test('exposes exactly the four expected tools', () => {
   const names = TOOL_DEFINITIONS.map((t) => t.name).sort();
-  assert.deepEqual(names, ['explain_document', 'list_recommendations', 'submit_urls']);
+  assert.deepEqual(names, [
+    'explain_document',
+    'list_recommendations',
+    'organize_document',
+    'submit_urls',
+  ]);
 });
 
 test('every tool has a non-empty description and a zod input schema', () => {

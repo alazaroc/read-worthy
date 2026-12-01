@@ -10,13 +10,16 @@ maps to one endpoint.
 - **Runtime:** TypeScript, Node 22 ESM
 - **Entry:** `dist/index.js` (built from `src/index.ts`)
 
-## Three tools
+## Four tools
 
 | Tool                   | What it does                                                     | Endpoint                  |
 | ---------------------- | ---------------------------------------------------------------- | ------------------------- |
 | `submit_urls`          | Send 1–500 URLs to the inbox for async analysis                  | `POST /imports`           |
 | `list_recommendations` | List analyzed docs with state (READ/SKIM/SKIP), MKV score, title | `GET /documents[?state=]` |
 | `explain_document`     | Fetch one doc's full LLM explanation, scores, and state          | `GET /documents/{id}`     |
+| `organize_document`    | Archive/unarchive, star, add or remove labels (never deletes)    | `PATCH /documents/{id}`   |
+
+Google accounts (no app password): `node mcp-server/dist/login.js --from-browser`.
 
 ## Quick start
 
@@ -24,16 +27,17 @@ maps to one endpoint.
 # from the repo root
 npm install
 npm run build -w mcp-server
-npm test  -w mcp-server      # 15 no-network tests
+npm test  -w mcp-server      # no-network tests
 
-# run it (id-token mode)
-KIZ_API_URL="https://<api-id>.execute-api.<region>.amazonaws.com" \
-KIZ_ID_TOKEN="<cognito-id-token>" \
-node mcp-server/dist/index.js
+# one-time sign-in: saves a refresh token to ~/.config/read-worthy/mcp-credentials.json
+KIZ_COGNITO_CLIENT_ID=<app-client-id> \
+KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
+node mcp-server/dist/login.js
 ```
 
-It prints `read-worthy MCP server ready on stdio` to **stderr** (stdout
-is the MCP channel) and then speaks MCP.
+Then point your MCP client at `node /absolute/path/to/mcp-server/dist/index.js`
+with no env. It prints `read-worthy MCP server ready on stdio` to **stderr**
+(stdout is the MCP channel) and then speaks MCP.
 
 ## Configuration (environment only — no hardcoded URL/token/credentials)
 
@@ -41,8 +45,9 @@ Provide `KIZ_API_URL` **plus** one auth strategy. In order of preference:
 
 - **Refresh token** (recommended — **no password on disk**): run `kiz-login`
   once; it signs you in interactively (password read without echo, never
-  stored) and prints a Cognito **refresh token** to put in `KIZ_REFRESH_TOKEN`
-  (+ `KIZ_COGNITO_CLIENT_ID`). The server exchanges it for fresh id tokens and
+  stored) and saves a Cognito **refresh token**, the client id and the API URL to
+  `~/.config/read-worthy/mcp-credentials.json` (mode `0600`; override with
+  `KIZ_CREDENTIALS_FILE`). Env variables override the file. The server exchanges it for fresh id tokens and
   renews them automatically. The refresh token lasts 30 days and is revocable
   from Cognito — it is **not** your password. This is how OAuth-style MCP
   servers (GitHub, Slack, Google) work.
@@ -51,7 +56,7 @@ Provide `KIZ_API_URL` **plus** one auth strategy. In order of preference:
   npm run build -w mcp-server
   KIZ_COGNITO_CLIENT_ID=<app-client-id> \
   KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
-  node mcp-server/dist/login.js      # prints a ready-to-paste mcpServers block
+  node mcp-server/dist/login.js      # saves the credentials file
   ```
 
 - **Email + password** (`KIZ_EMAIL` + `KIZ_PASSWORD` + `KIZ_COGNITO_CLIENT_ID`):
@@ -66,4 +71,4 @@ Install instructions **per client** (Kiro, Claude Desktop, ChatGPT), the
 tool/endpoint contract with input/output examples, the **MCP vs A2A vs OpenAPI**
 decision, and the MCP best-practices this server follows:
 
-👉 [`docs/mcp.md`](../docs/mcp.md)
+👉 [`docs/mcp.md`](../docs/mcp.md) (starts with a step-by-step setup)

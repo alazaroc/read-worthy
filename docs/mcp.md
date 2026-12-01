@@ -10,6 +10,74 @@ classification locally; every tool call maps to one API endpoint.
 - Language: TypeScript, Node 22 ESM
 - Entry: `mcp-server/dist/index.js` (built from `mcp-server/src/index.ts`)
 
+## Connect it step by step
+
+Four steps, done once. No password or token ends up in any config file.
+
+**1. Build the server** (from the repo root):
+
+```bash
+npm install
+npm run build -w mcp-server
+```
+
+**2. Get the API URL and the Cognito client id** of your deployment (replace
+`prod` with your environment). On the hosted app they are
+`https://83foyzvs5m.execute-api.eu-south-2.amazonaws.com` and
+`5ia396anof692a21ruc65n1bbi`.
+
+```bash
+aws ssm get-parameter --name /read-worthy/prod/api-url --query Parameter.Value --output text
+aws ssm get-parameter --name /read-worthy/prod/user-pool-client-id --query Parameter.Value --output text
+```
+
+**3. Sign in once with `kiz-login`.** It saves a refresh token (not your
+password) to `~/.config/read-worthy/mcp-credentials.json`, readable only by you.
+
+- **Email + password account:**
+
+  ```bash
+  KIZ_COGNITO_CLIENT_ID=<client-id> KIZ_API_URL=<api-url> node mcp-server/dist/login.js
+  ```
+
+- **Google account** (no app password):
+
+  ```bash
+  KIZ_COGNITO_CLIENT_ID=<client-id> KIZ_API_URL=<api-url> node mcp-server/dist/login.js --from-browser
+  ```
+
+  Then open the app signed in, open the developer console (Cmd+Option+J on
+  macOS, Ctrl+Shift+J on Windows/Linux) and run:
+
+  ```js
+  copy(Object.entries(localStorage).find(([k]) => k.endsWith('.refreshToken'))[1]);
+  ```
+
+  The console prints `undefined`: that is normal, the token is now in your
+  clipboard. Paste it in the terminal (it is not shown) and press Enter. The
+  script checks it with Cognito before saving it.
+
+**4. Add the server to your MCP client** with no env:
+
+```json
+{
+  "mcpServers": {
+    "read-worthy": {
+      "command": "node",
+      "args": ["/absolute/path/to/read-worthy/mcp-server/dist/index.js"]
+    }
+  }
+}
+```
+
+In Kiro that is `~/.kiro/settings/mcp.json`; in Kiro Crew, add it on the MCP
+Servers page. Open a new chat so the tools load, then ask things like _"what
+should I read this week?"_, _"show me my SKIP documents older than a month"_ or
+_"archive the ones I confirm and label the rest AWS"_.
+
+The token lasts 30 days. When the server reports it expired, repeat step 3. To
+revoke local access, delete the credentials file.
+
 ## Configuration (environment only)
 
 No URL, token, email, or password is ever hardcoded. The server reads:
@@ -23,6 +91,11 @@ No URL, token, email, or password is ever hardcoded. The server reads:
 | `KIZ_PASSWORD`          | one-of                | Password for `USER_PASSWORD_AUTH` (kept in env — avoid if shared).     |
 | `KIZ_ID_TOKEN`          | one-of                | A ready-made Cognito **id token** (quick tests / MFA; not renewable).  |
 | `KIZ_COGNITO_REGION`    | no                    | Cognito region (defaults to `eu-south-2`, falls back to `AWS_REGION`). |
+| `KIZ_CREDENTIALS_FILE`  | no                    | Where `kiz-login` saves credentials (default below).                   |
+
+Without any `KIZ_*` variable, the server reads the credentials file that
+`kiz-login` saves (`~/.config/read-worthy/mcp-credentials.json`, owner-only
+permissions). Any variable you do set overrides the value in the file.
 
 Pick ONE auth strategy, in order of preference:
 **refresh token** (no password on disk) → **email/password** → **id token**.
@@ -31,8 +104,18 @@ Pick ONE auth strategy, in order of preference:
 
 A serious MCP integration never stores your password. Run `kiz-login` **once**:
 it signs you in interactively (the password is read without echo and never
-written anywhere), then prints a Cognito **refresh token** and a ready-to-paste
-`mcpServers` block. Put the refresh token in `KIZ_REFRESH_TOKEN`.
+written anywhere) and saves a Cognito **refresh token**, the client id and the
+API URL to `~/.config/read-worthy/mcp-credentials.json` (mode `0600`). Your MCP
+client config then needs only the command, with no env and no token in it. If
+you run it without `KIZ_API_URL`, nothing is saved and the token is printed for
+you to put in `KIZ_REFRESH_TOKEN`.
+
+Read the two values from SSM (replace `prod` with your environment):
+
+```bash
+aws ssm get-parameter --name /read-worthy/prod/api-url --query Parameter.Value --output text
+aws ssm get-parameter --name /read-worthy/prod/user-pool-client-id --query Parameter.Value --output text
+```
 
 ```bash
 npm run build -w mcp-server
@@ -43,6 +126,20 @@ node mcp-server/dist/login.js
 
 A refresh token lasts 30 days, is **revocable from Cognito**, and is **not your
 password** — exactly the OAuth-style flow GitHub/Slack/Google MCP servers use.
+After 30 days the server fails with a clear error: run `kiz-login` again.
+
+### Google accounts — `kiz-login --from-browser`
+
+An account created with "Continue with Google" has no app password. Run
+`kiz-login --from-browser` instead: it asks you to open the app signed in, run
+this line in the browser's developer console (it copies your session's refresh
+token to the clipboard), and paste it (input is hidden):
+
+```js
+copy(Object.entries(localStorage).find(([k]) => k.endsWith('.refreshToken'))[1]);
+```
+
+It checks the token with Cognito before saving it to the same credentials file.
 
 ### Token lifetime & automatic renewal
 
@@ -87,15 +184,18 @@ Submit one or more URLs for asynchronous analysis.
 
 ### `list_recommendations` → `GET /documents[?state=]`
 
-List analyzed documents with their recommendation, score, and title/url.
+List one page (up to 100) of documents with their recommendation, score,
+title/url, a short `summary`, `topics`, `starred`, `archived`, `labels` and
+`addedAt`. Archived documents are left out unless `includeArchived` is true.
+When `nextCursor` is not null, call again with `cursor` to get the next page.
 
 - **Input**
 
   ```json
-  { "state": "READ" }
+  { "state": "READ", "includeArchived": false, "cursor": "<nextCursor>" }
   ```
 
-  `state`: optional, one of `READ` | `SKIM` | `SKIP`. Omit for all documents.
+  All optional. `state`: one of `READ` | `SKIM` | `SKIP`; omit for all documents.
 
 - **Output**
 
@@ -147,6 +247,24 @@ and the state.
   }
   ```
 
+### `organize_document` → `PATCH /documents/{documentId}`
+
+Archive or unarchive a document (reversible, never deletes), star or unstar it
+("to read"), and add or remove the user's own labels. Labels are merged with the
+current set, so adding one never drops the others. The tool description tells
+the agent to show the list and get confirmation before archiving several
+documents, and that a `SKIP` verdict alone is not a reason to archive.
+
+- **Input**
+
+  ```json
+  { "documentId": "d1", "archived": true, "addLabels": ["AWS SAA"], "removeLabels": ["later"] }
+  ```
+
+  At least one of `archived`, `starred`, `addLabels`, `removeLabels`.
+
+- **Output** — the updated document in the `list_recommendations` shape.
+
 ## Tool → endpoint map
 
 | Tool                   | Endpoint                  |
@@ -154,6 +272,7 @@ and the state.
 | `submit_urls`          | `POST /imports`           |
 | `list_recommendations` | `GET /documents[?state=]` |
 | `explain_document`     | `GET /documents/{id}`     |
+| `organize_document`    | `PATCH /documents/{id}`   |
 
 ## Run it locally
 
@@ -190,7 +309,8 @@ etc.):
       "args": ["/absolute/path/to/mcp-server/dist/index.js"],
       "env": {
         "KIZ_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
-        "KIZ_ID_TOKEN": "<cognito-id-token>"
+        "KIZ_COGNITO_CLIENT_ID": "<app-client-id>",
+        "KIZ_REFRESH_TOKEN": "<from kiz-login>"
       }
     }
   }
@@ -200,25 +320,27 @@ etc.):
 ## Run it from a Kiro cloud session
 
 In a Kiro cloud session you do not need the repo — install the **Kiro Power**
-(`power/`), which wires this same server from any agent. Set the `KIZ_*`
-environment the Power's `mcp.json` expects (API URL + an id token, or the
-email/password trio), then just talk to the agent: "add these links to my
+(`power/`), which wires this same server from any agent. The Power runs it with
+`npx read-worthy-mcp-server`, so the package must be published to npm first
+(`npm publish -w mcp-server`). Set the `KIZ_*` environment the Power's
+`mcp.json` expects (API URL + client id + refresh token from `kiz-login`), then
+just talk to the agent: "add these links to my
 Read Worthy", "what should I read?", "why is this one a SKIP?". See
 [`power/skills/connect-to-inbox-zero/SKILL.md`](../power/skills/connect-to-inbox-zero/SKILL.md).
 
 ## Testing
 
 A no-network test suite (`mcp-server/test/server.test.ts`, run with `node --test`)
-asserts the three tool names and input schemas, validates each schema's
-accept/reject behavior, and exercises every handler against a stubbed `fetch`
-(15 tests):
+asserts the four tool names and input schemas, validates each schema's
+accept/reject behavior, and exercises every handler against a stubbed `fetch`.
+`mcp-server/test/credentials.test.ts` covers the saved credentials file:
 
 ```bash
 npm test -w mcp-server
 ```
 
 A PostFileSave hook (`.kiro/hooks/mcp-contract-on-save.json`) runs a contract
-guard on every edit of the server source, rebuilding and asserting the three
+guard on every edit of the server source, rebuilding and asserting the four
 tools and their schemas are still present.
 
 ## Install into each client
@@ -234,22 +356,21 @@ npm run build -w mcp-server
 
 ### Kiro (recommended — this is the evaluated product)
 
-Add it to `.kiro/settings/mcp.json` (project) or your user-level MCP config:
+After `kiz-login` has saved your credentials, add it to `.kiro/settings/mcp.json`
+(project) or `~/.kiro/settings/mcp.json` (user level). No env, no token:
 
 ```json
 {
   "mcpServers": {
     "read-worthy": {
       "command": "node",
-      "args": ["/absolute/path/to/mcp-server/dist/index.js"],
-      "env": {
-        "KIZ_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
-        "KIZ_ID_TOKEN": "<cognito-id-token>"
-      }
+      "args": ["/absolute/path/to/mcp-server/dist/index.js"]
     }
   }
 }
 ```
+
+Do not put a token in a project-level `mcp.json`: that file is versioned.
 
 Then just talk to Kiro: _"add these 5 links to my Read Worthy"_, _"what
 should I read?"_, _"why is this one a SKIP?"_. Kiro picks the tool from its
@@ -268,14 +389,15 @@ Same shape, in `claude_desktop_config.json` (macOS:
       "args": ["/absolute/path/to/mcp-server/dist/index.js"],
       "env": {
         "KIZ_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
-        "KIZ_ID_TOKEN": "<cognito-id-token>"
+        "KIZ_COGNITO_CLIENT_ID": "<app-client-id>",
+        "KIZ_REFRESH_TOKEN": "<from kiz-login>"
       }
     }
   }
 }
 ```
 
-Restart Claude Desktop; the three tools appear under the 🔌 connector menu.
+Restart Claude Desktop; the four tools appear under the 🔌 connector menu.
 
 ### ChatGPT
 
@@ -287,7 +409,7 @@ identical to the Kiro case above — that is the whole point of MCP: **one serve
 every client, no rewrite**. For the challenge demo, prefer Kiro (the evaluated
 product); mention ChatGPT only as "works with any MCP client".
 
-> Any client gets the **same three tools**. The server is the integration; the
+> Any client gets the **same four tools**. The server is the integration; the
 > client is interchangeable.
 
 ## MCP vs A2A vs OpenAPI — which standard, and why MCP here
@@ -334,4 +456,4 @@ is the natural future home for the browser extension — noted, not built.
   `list_recommendations`).
 - **Secrets only via environment**, never in code or args — API URL + a Cognito
   id token (or the email/password trio). A contract-guard hook re-verifies the
-  three tools and their schemas on every edit of the server source.
+  four tools and their schemas on every edit of the server source.

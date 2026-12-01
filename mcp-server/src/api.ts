@@ -6,6 +6,7 @@
  *   - POST /imports           submit URLs
  *   - GET  /documents         list recommendations (optional ?state=)
  *   - GET  /documents/{id}    fetch one document's full detail
+ *   - PATCH /documents/{id}   archive / star / label one document
  *
  * `fetchImpl` is injectable so unit tests can exercise the client without a
  * network (the server passes the global `fetch`).
@@ -31,8 +32,21 @@ export interface KnowledgeDocument {
   scores?: Scores;
   explanation?: string;
   explanationUnavailable?: boolean;
-  metadata?: { title?: string };
+  metadata?: { title?: string; sourceDomain?: string };
+  extraction?: { summary?: string; topics?: string[] };
+  archived?: boolean;
+  starred?: boolean;
+  userLabels?: string[];
+  readingMinutes?: number;
+  createdAt?: string;
   [key: string]: unknown;
+}
+
+/** Fields PATCH /documents/{id} accepts (userLabels replaces the whole set). */
+export interface DocumentPatch {
+  archived?: boolean;
+  starred?: boolean;
+  userLabels?: string[];
 }
 
 export interface ImportResult {
@@ -95,10 +109,22 @@ export class KizApiClient {
     return this.request<ImportResult>('POST', '/imports', body);
   }
 
-  /** GET /documents[?state=] — list the caller's analyzed documents. */
-  async listDocuments(state?: 'READ' | 'SKIM' | 'SKIP'): Promise<LibraryResponse> {
-    const path = state ? `/documents?state=${encodeURIComponent(state)}` : '/documents';
-    return this.request<LibraryResponse>('GET', path);
+  /** GET /documents[?state=&cursor=] — one page of the caller's documents. */
+  async listDocuments(state?: 'READ' | 'SKIM' | 'SKIP', cursor?: string): Promise<LibraryResponse> {
+    const params = new URLSearchParams();
+    if (state) params.set('state', state);
+    if (cursor) params.set('cursor', cursor);
+    const qs = params.toString();
+    return this.request<LibraryResponse>('GET', qs ? `/documents?${qs}` : '/documents');
+  }
+
+  /** PATCH /documents/{documentId} — archive, star or relabel one document. */
+  async updateDocument(documentId: string, patch: DocumentPatch): Promise<KnowledgeDocument> {
+    return this.request<KnowledgeDocument>(
+      'PATCH',
+      `/documents/${encodeURIComponent(documentId)}`,
+      JSON.stringify(patch)
+    );
   }
 
   /** GET /documents/{documentId} — fetch one document's full detail. */

@@ -60,7 +60,7 @@ Hybrid by design: Bedrock semantically scores relevance, novelty and redundancy 
 
 ## Use it from an agent (MCP)
 
-Read Worthy speaks [MCP](docs/mcp.md), so any agent (Kiro, Claude Desktop…) can use it: _"add these links to my inbox"_, _"what should I read?"_, _"why is this one a skip?"_. A custom MCP server exposes three tools (`submit_urls`, `list_recommendations`, `explain_document`), and a [Kiro Power](power/) packages it so an agent can connect with no access to this repo.
+Read Worthy speaks [MCP](docs/mcp.md), so any agent (Kiro, Claude Desktop…) can use it: _"add these links to my inbox"_, _"what should I read?"_, _"why is this one a skip?"_, _"archive the old ones I confirm"_. A custom MCP server exposes four tools (`submit_urls`, `list_recommendations`, `explain_document`, `organize_document`), and a [Kiro Power](power/) packages it so an agent can connect with no access to this repo.
 
 ## Save a page while you browse
 

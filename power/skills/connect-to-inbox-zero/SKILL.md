@@ -1,13 +1,13 @@
 ---
 name: connect-to-inbox-zero
-description: Connect to a hosted Read Worthy and triage reading via its three MCP tools — submit URLs, list READ/SKIM/SKIP recommendations, and read a document's explanation. Use when the user wants to decide what in a pile of links is worth their attention.
+description: Connect to a hosted Read Worthy and triage reading via its four MCP tools — submit URLs, list READ/SKIM/SKIP recommendations, read a document's explanation, and archive, star or label documents. Use when the user wants to decide what in a pile of links is worth their attention.
 ---
 
 # Connect to Read Worthy
 
-This Power packages the capability to **connect to a hosted Knowledge Inbox
-Zero deployment from any Kiro agent** — it is NOT the application's source code.
-The agent using this Power does not need the repo; it only needs the three MCP
+This Power packages the capability to **connect to a hosted Read Worthy
+deployment from any Kiro agent** — it is NOT the application's source code.
+The agent using this Power does not need the repo; it only needs the four MCP
 tools wired by this Power's `mcp.json` and the environment configured below.
 
 Read Worthy answers one question about a pile of links: **what deserves
@@ -23,15 +23,19 @@ token, email, or password. Required:
 - `KIZ_API_URL` — the deployed API base URL (the stack's `ApiUrl` output / SSM
   `api-url` parameter).
 - Authentication, ONE of:
-  - `KIZ_ID_TOKEN` — a Cognito **id token** (preferred when MFA is enabled), or
+  - `KIZ_REFRESH_TOKEN` + `KIZ_COGNITO_CLIENT_ID` (recommended) — a Cognito
+    refresh token minted once with `kiz-login`. No password is stored and the
+    server renews its id tokens automatically for 30 days.
   - `KIZ_EMAIL` + `KIZ_PASSWORD` + `KIZ_COGNITO_CLIENT_ID` — the server performs
-    a Cognito `USER_PASSWORD_AUTH` exchange at startup. Optional
-    `KIZ_COGNITO_REGION` (defaults to `eu-south-2`).
+    a Cognito `USER_PASSWORD_AUTH` exchange at startup.
+  - `KIZ_ID_TOKEN` — a ready-made Cognito id token for a quick test (expires in
+    about 1 hour, not renewable).
+  - Optional `KIZ_COGNITO_REGION` (defaults to `eu-south-2`).
 
 If the server fails to start, it prints a precise reason to stderr (missing
 `KIZ_API_URL`, missing auth, Cognito challenge such as `NEW_PASSWORD_REQUIRED`
 or MFA). When a challenge blocks `USER_PASSWORD_AUTH`, obtain an id token out of
-band and set `KIZ_ID_TOKEN` instead.
+band and set `KIZ_ID_TOKEN` instead, or run `kiz-login` after completing it in the app.
 
 ## Step 2: Send links for analysis
 
@@ -73,6 +77,20 @@ It returns the written **explanation** (the primary output), the `scores`
 explanation; use the scores as supporting detail. If `explanation` reports it is
 unavailable, say so plainly rather than inventing a rationale.
 
+## Step 5: Organize and clean up
+
+Call **`organize_document`** to archive or unarchive a document (reversible, it
+never deletes), star it ("to read"), or add/remove the user's labels:
+
+```json
+{ "documentId": "<documentId>", "archived": true }
+```
+
+Before archiving more than one document, show the user the list and wait for
+their confirmation. A `SKIP` verdict comes from the profile filters and the user
+may still want the document, so never archive on the verdict alone. To review a
+large library, page through `list_recommendations` with `cursor`.
+
 ## Tool → endpoint mapping
 
 | Tool                   | API endpoint              |
@@ -80,6 +98,7 @@ unavailable, say so plainly rather than inventing a rationale.
 | `submit_urls`          | `POST /imports`           |
 | `list_recommendations` | `GET /documents[?state=]` |
 | `explain_document`     | `GET /documents/{id}`     |
+| `organize_document`    | `PATCH /documents/{id}`   |
 
 ## Notes
 
