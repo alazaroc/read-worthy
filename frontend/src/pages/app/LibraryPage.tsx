@@ -1188,11 +1188,30 @@ function DocumentRow({
             {failureHint(doc.failureReason) ? ` — ${failureHint(doc.failureReason)}` : ''}. No score
             was assigned.
           </p>
-        ) : doc.explanation ? (
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-gray-600">
-            {doc.explanation}
-          </p>
-        ) : null}
+        ) : (
+          <>
+            {/* What the article is about (objective), so the user can judge it
+                without trusting the personalised verdict. Falls back to the
+                explanation alone for documents analysed before summaries. */}
+            {doc.extraction?.summary && (
+              <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-gray-700">
+                {doc.extraction.summary}
+              </p>
+            )}
+            {doc.explanation && (
+              <p
+                className={`line-clamp-2 leading-relaxed text-gray-500 ${
+                  doc.extraction?.summary ? 'mt-1.5 text-xs' : 'mt-2 text-sm'
+                }`}
+              >
+                {doc.extraction?.summary && (
+                  <span className="font-semibold text-indigo-600">For you: </span>
+                )}
+                {doc.explanation}
+              </p>
+            )}
+          </>
+        )}
 
         {/* Footer: MKV (analyzed only) + lifecycle actions. */}
         <div className="mt-2 flex items-center justify-between gap-3">
