@@ -370,6 +370,13 @@ export class ApiStack extends cdk.Stack {
     tables.profiles.grantReadData(digestFn);
     tables.documents.grantReadData(digestFn);
     grantQueryIndexes(digestFn, tableNames.documents); // byOwnerState GSI
+    // Anti-repetition counter: ADD digestSentCount on the docs a weekly email listed.
+    digestFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['dynamodb:UpdateItem'],
+        resources: [tables.documents.tableArn],
+      })
+    );
     // Resolve each user's email from Cognito by sub.
     digestFn.addToRolePolicy(
       new iam.PolicyStatement({ actions: ['cognito-idp:ListUsers'], resources: [userPoolArn] })

@@ -2,13 +2,17 @@ import {
   CognitoIdentityProviderClient,
   ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
-import { ScanCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { ScanCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import {
   DIGEST_SLOT,
   DIGEST_SLOT_HOUR,
   TABLE_NAMES,
+  selectMonthlyReview,
+  selectWeeklyDigest,
   type DigestSlot,
+  type MonthlyReview,
+  type WeeklyDigest,
   type KnowledgeDocument,
   type Profile,
 } from '@app/shared';
@@ -22,10 +26,13 @@ import { ddb } from '../lib/dynamo.js';
  * independent, separately-opted-in digests that share the same slot/timezone:
  *
  *   WEEKLY  — sent when (digestDay, digestSlot) matches this firing. Body is
- *             the user's worth-reading docs from the LAST 7 DAYS (what's new).
+ *             the user's starred picks plus what's new in the LAST 7 DAYS. A doc
+ *             is listed in at most DIGEST_MAX_REPEATS weekly emails, then only
+ *             counted (see shared/src/digest.ts).
  *   MONTHLY — sent when it's the LAST day of the month (UTC) and this firing's
- *             slot matches the user's digestSlot. Body is ALL pending
- *             worth-reading docs (the backlog / history review).
+ *             slot matches the user's digestSlot. A cleanup review: how many
+ *             worth-reading docs are pending and the oldest ones, each with an
+ *             Archive link. Nothing is archived automatically.
  *
  * Design choice (user's): the user picks a coarse slot, not an exact hour, so
  * the backend runs at most 3 fixed times a day regardless of users/timezones.
@@ -46,12 +53,6 @@ const USER_POOL_ID = process.env.COGNITO_USER_POOL_ID ?? '';
 const DIGEST_FROM = process.env.DIGEST_FROM ?? '';
 // Public app URL so the email can deep-link back into the library.
 const APP_URL = (process.env.DIGEST_APP_URL ?? '').replace(/\/+$/, '');
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-// Monthly email body cap. Higher than the weekly (it's a backlog review), but
-// still bounded so a huge backlog never becomes an unreadable wall of links.
-const MONTHLY_CAP = 50;
-const WEEKLY_CAP = 15;
 
 type DigestKind = 'weekly' | 'monthly';
 
@@ -127,13 +128,22 @@ export const handler = async (event: DigestEvent): Promise<{ sent: number; skipp
 /** Send one digest of the given kind to one profile. Returns true if an email went out. */
 async function sendFor(profile: Profile, kind: DigestKind): Promise<boolean> {
   try {
-    const sections = await worthReadingForDigest(profile.userId, kind);
-    const bodyCount =
-      sections.starred.length + sections.read.length + sections.skim.length + sections.skip.length;
-    if (bodyCount === 0) return false; // nothing to send → no empty email
+    const docs = await analyzedDocuments(profile.userId);
+    if (kind === 'monthly') {
+      const review = selectMonthlyReview(docs);
+      if (review.oldest.length === 0) return false; // nothing pending → no email
+      const email = await emailForUser(profile.userId);
+      if (!email) return false;
+      await sendMonthlyEmail(email, review);
+      return true;
+    }
+    const sections = selectWeeklyDigest(docs, Date.now());
+    const listed = [...sections.starred, ...sections.read, ...sections.skim, ...sections.skip];
+    if (listed.length === 0) return false; // nothing to send → no empty email
     const email = await emailForUser(profile.userId);
     if (!email) return false;
-    await sendDigestEmail(email, sections, kind);
+    await sendWeeklyEmail(email, sections);
+    await markSent(listed);
     return true;
   } catch (err) {
     // One user's failure never blocks the rest of the run.
@@ -194,81 +204,52 @@ async function findRecipients(match: {
   return out;
 }
 
-/**
- * The owner's documents grouped into the sections the email renders:
- *  - `starred`: the user's own "To read" picks — their intent wins, shown first.
- *  - `read` / `skim`: the AI's worth-reading verdicts.
- *  - `skip`: the AI said skip — folded/summarized so the user can still spot a
- *    "the AI skipped this but it's actually for me".
- * WEEKLY scopes read/skim/skip to the last 7 days (what's new); MONTHLY takes
- * everything pending (backlog review). Starred is always included regardless of
- * age (it's an explicit pick). `total` is the full non-archived count, for the
- * footer nudge. Reads the byOwnerState GSI for each state.
- */
-interface DigestSections {
-  starred: KnowledgeDocument[];
-  read: KnowledgeDocument[];
-  skim: KnowledgeDocument[];
-  skip: KnowledgeDocument[];
-  total: number;
-}
-
-function sortByMkv(docs: KnowledgeDocument[]): KnowledgeDocument[] {
-  return docs.sort((a, b) => (b.scores?.mkv ?? 0) - (a.scores?.mkv ?? 0));
-}
-
-async function worthReadingForDigest(ownerId: string, kind: DigestKind): Promise<DigestSections> {
-  const cutoff = Date.now() - SEVEN_DAYS_MS;
-  const recentEnough = (d: KnowledgeDocument) => {
-    if (kind === 'monthly') return true;
-    const updated = Date.parse(d.updatedAt ?? '');
-    return !Number.isNaN(updated) && updated >= cutoff;
-  };
-
-  const starred: KnowledgeDocument[] = [];
-  const read: KnowledgeDocument[] = [];
-  const skim: KnowledgeDocument[] = [];
-  const skip: KnowledgeDocument[] = [];
-  let total = 0;
-
+/** Every document of the owner that has a recommendation (READ/SKIM/SKIP). */
+async function analyzedDocuments(ownerId: string): Promise<KnowledgeDocument[]> {
+  const docs: KnowledgeDocument[] = [];
   for (const state of ['READ', 'SKIM', 'SKIP'] as const) {
-    const r = await ddb.send(
-      new QueryCommand({
-        TableName: TABLE_NAMES.DOCUMENTS,
-        IndexName: 'byOwnerState',
-        KeyConditionExpression: 'ownerId = :o AND begins_with(stateKey, :s)',
-        ExpressionAttributeValues: { ':o': ownerId, ':s': `${state}#` },
-      })
-    );
-    for (const doc of (r.Items ?? []) as KnowledgeDocument[]) {
-      if (doc.archived) continue;
-      if (state !== 'SKIP') total += 1; // worth-reading backlog = READ + SKIM
-      // The user's own "To read" wins — list it in the starred section even if
-      // the AI said SKIP, and don't duplicate it in the state sections.
-      if (doc.starred) {
-        starred.push(doc);
-        continue;
-      }
-      if (!recentEnough(doc)) continue;
-      if (state === 'READ') read.push(doc);
-      else if (state === 'SKIM') skim.push(doc);
-      else skip.push(doc);
-    }
+    let startKey: Record<string, unknown> | undefined;
+    do {
+      const r = await ddb.send(
+        new QueryCommand({
+          TableName: TABLE_NAMES.DOCUMENTS,
+          IndexName: 'byOwnerState',
+          KeyConditionExpression: 'ownerId = :o AND begins_with(stateKey, :s)',
+          ExpressionAttributeValues: { ':o': ownerId, ':s': `${state}#` },
+          ExclusiveStartKey: startKey,
+        })
+      );
+      docs.push(...((r.Items ?? []) as KnowledgeDocument[]));
+      startKey = r.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (startKey);
   }
+  return docs;
+}
 
-  sortByMkv(starred);
-  sortByMkv(read);
-  sortByMkv(skim);
-  sortByMkv(skip);
-
-  const cap = kind === 'monthly' ? MONTHLY_CAP : WEEKLY_CAP;
-  return {
-    starred: starred.slice(0, cap),
-    read: read.slice(0, cap),
-    skim: skim.slice(0, cap),
-    skip: skip.slice(0, cap),
-    total,
-  };
+/**
+ * Count one more weekly appearance on each listed document. Conditional on the
+ * item still existing so a doc deleted meanwhile is not re-created. Does not
+ * touch updatedAt (the weekly "new in the last 7 days" window reads it).
+ */
+async function markSent(docs: KnowledgeDocument[]): Promise<void> {
+  await Promise.all(
+    docs.map((d) =>
+      ddb
+        .send(
+          new UpdateCommand({
+            TableName: TABLE_NAMES.DOCUMENTS,
+            Key: { documentId: d.documentId },
+            UpdateExpression: 'ADD digestSentCount :one',
+            ConditionExpression: 'attribute_exists(documentId)',
+            ExpressionAttributeValues: { ':one': 1 },
+          })
+        )
+        .catch((err: unknown) => {
+          const name = err instanceof Error ? err.name : '';
+          if (name !== 'ConditionalCheckFailedException') throw err;
+        })
+    )
+  );
 }
 
 /** Resolve a user's email from Cognito by their sub (the owner id). */
@@ -292,22 +273,6 @@ function esc(s: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-/** Copy that differs between the weekly and monthly digest. */
-function copyFor(kind: DigestKind, worthCount: number) {
-  if (kind === 'monthly') {
-    return {
-      subject: `Your reading backlog — ${worthCount} worth it`,
-      heading: 'Your monthly reading review',
-      intro: `${worthCount} worth reading still pending across your whole library.`,
-    };
-  }
-  return {
-    subject: `Your weekly reading — ${worthCount} worth it`,
-    heading: 'Your weekly reading',
-    intro: `${worthCount} item${worthCount === 1 ? '' : 's'} worth your time — your picks, plus what's new in the last 7 days.`,
-  };
 }
 
 const APP_LINK = APP_URL ? `${APP_URL}/app/library` : '';
@@ -458,22 +423,50 @@ function sectionHtml(heading: string, note: string, rows: string): string {
     </div>`;
 }
 
-/** Build and send one digest email via SES. */
-async function sendDigestEmail(
-  to: string,
-  sections: DigestSections,
-  kind: DigestKind
-): Promise<void> {
-  // The subject/intro count reflects everything the email actually SHOWS the
-  // user as worth their time: their own picks (starred) + the AI's READ + SKIM.
-  // (SKIP stays folded and excluded.) Previously this omitted starred, so an
-  // email with only a starred item said "1 worth it" while listing more.
-  const worthCount = sections.starred.length + sections.read.length + sections.skim.length;
-  const { subject, heading, intro } = copyFor(kind, worthCount);
+const OPEN_LIBRARY_BTN = APP_LINK
+  ? `<a href="${esc(APP_LINK)}" style="display:inline-block;background:#6366f1;color:#fff;padding:9px 15px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:600;">Open your library</a>`
+  : '';
 
-  const openLibraryBtn = APP_LINK
-    ? `<a href="${esc(APP_LINK)}" style="display:inline-block;background:#6366f1;color:#fff;padding:9px 15px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:600;">Open your library</a>`
-    : '';
+/** Shared email shell: heading, intro, the library button top and bottom, footer. */
+function emailShell(heading: string, intro: string, body: string): string {
+  const btn = OPEN_LIBRARY_BTN;
+  return `<!doctype html><html><body style="margin:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;">
+    <div style="max-width:620px;margin:0 auto;padding:24px;">
+      <h1 style="font-size:18px;color:#111;margin:0 0 4px;">${heading}</h1>
+      <p style="font-size:14px;color:#555;margin:0 0 12px;">${intro}</p>
+      ${btn ? `<div style="margin:0 0 4px;">${btn}</div>` : ''}
+      ${body}
+      ${btn ? `<p style="margin-top:28px;">${btn}</p>` : ''}
+      <p style="font-size:12px;color:#999;margin-top:24px;">You can turn this email off in Settings → Notifications.</p>
+    </div>
+  </body></html>`;
+}
+
+const textLine = (d: KnowledgeDocument) =>
+  `• ${d.metadata?.title?.trim() || d.canonicalUrl || d.rawUrl}\n  ${d.canonicalUrl || d.rawUrl}`;
+
+async function sendEmail(to: string, subject: string, html: string, text: string): Promise<void> {
+  await ses.send(
+    new SendEmailCommand({
+      FromEmailAddress: DIGEST_FROM,
+      Destination: { ToAddresses: [to] },
+      Content: {
+        Simple: {
+          Subject: { Data: subject },
+          Body: { Html: { Data: html }, Text: { Data: text } },
+        },
+      },
+    })
+  );
+}
+
+/** Weekly: starred picks + what's new in the last 7 days (each doc at most N times). */
+async function sendWeeklyEmail(to: string, sections: WeeklyDigest): Promise<void> {
+  // Counts what the email SHOWS as worth the user's time: starred + READ + SKIM.
+  const worthCount = sections.starred.length + sections.read.length + sections.skim.length;
+  const subject = `Your weekly reading — ${worthCount} worth it`;
+  const heading = 'Your weekly reading';
+  const intro = `${worthCount} item${worthCount === 1 ? '' : 's'} worth your time — your picks, plus what's new in the last 7 days.`;
 
   const starredHtml = sectionHtml(
     '★ Your “to read” list',
@@ -490,56 +483,62 @@ async function sendDigestEmail(
        <table style="width:100%;border-collapse:collapse;margin-top:6px;">${skipRows}</table></details>`
     : '';
 
-  const olderCount = Math.max(0, sections.total - sections.read.length - sections.skim.length);
-  const backlogLine =
-    olderCount > 0
-      ? `<p style="font-size:13px;color:#555;margin:20px 0 0;">You also have <strong>${olderCount}</strong> more worth-reading item${
-          olderCount === 1 ? '' : 's'
-        }${APP_LINK ? ` — <a href="${esc(APP_LINK)}" style="color:#6366f1;">see them in your library</a>` : ''}.</p>`
+  const seenLine =
+    sections.alreadySent > 0
+      ? `<p style="font-size:13px;color:#555;margin:20px 0 0;"><strong>${sections.alreadySent}</strong> pending item${
+          sections.alreadySent === 1 ? '' : 's'
+        } you already saw in earlier emails ${sections.alreadySent === 1 ? 'is' : 'are'} not repeated here${
+          APP_LINK
+            ? ` — <a href="${esc(APP_LINK)}" style="color:#6366f1;">they are still in your library</a>`
+            : ''
+        }.</p>`
       : '';
 
-  const html = `<!doctype html><html><body style="margin:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;">
-    <div style="max-width:620px;margin:0 auto;padding:24px;">
-      <h1 style="font-size:18px;color:#111;margin:0 0 4px;">${heading}</h1>
-      <p style="font-size:14px;color:#555;margin:0 0 12px;">${intro}</p>
-      ${openLibraryBtn ? `<div style="margin:0 0 4px;">${openLibraryBtn}</div>` : ''}
-      ${starredHtml}
-      ${readHtml}
-      ${skimHtml}
-      ${skipHtml}
-      ${backlogLine}
-      ${openLibraryBtn ? `<p style="margin-top:28px;">${openLibraryBtn}</p>` : ''}
-      <p style="font-size:12px;color:#999;margin-top:24px;">You can turn this digest off in Settings → Notifications.</p>
-    </div>
-  </body></html>`;
+  const html = emailShell(
+    heading,
+    intro,
+    `${starredHtml}${readHtml}${skimHtml}${skipHtml}${seenLine}`
+  );
 
-  const line = (d: KnowledgeDocument) =>
-    `• ${d.metadata?.title?.trim() || d.canonicalUrl || d.rawUrl}\n  ${d.canonicalUrl || d.rawUrl}`;
   const textParts: string[] = [`${heading} — ${worthCount} worth reading.`];
   if (sections.starred.length)
-    textParts.push(`\n★ To read:\n${sections.starred.map(line).join('\n')}`);
+    textParts.push(`\n★ To read:\n${sections.starred.map(textLine).join('\n')}`);
   if (sections.read.length)
-    textParts.push(`\nWorth reading:\n${sections.read.map(line).join('\n')}`);
+    textParts.push(`\nWorth reading:\n${sections.read.map(textLine).join('\n')}`);
   if (sections.skim.length)
-    textParts.push(`\nWorth a skim:\n${sections.skim.map(line).join('\n')}`);
+    textParts.push(`\nWorth a skim:\n${sections.skim.map(textLine).join('\n')}`);
   if (sections.skip.length)
     textParts.push(
-      `\nThe AI skipped ${sections.skip.length}:\n${sections.skip.map(line).join('\n')}`
+      `\nThe AI skipped ${sections.skip.length}:\n${sections.skip.map(textLine).join('\n')}`
     );
-  if (olderCount > 0) textParts.push(`\nYou also have ${olderCount} more worth-reading item(s).`);
+  if (sections.alreadySent > 0)
+    textParts.push(`\n${sections.alreadySent} item(s) from earlier emails are not repeated.`);
   if (APP_LINK) textParts.push(`\nOpen your library: ${APP_LINK}`);
-  const text = textParts.join('\n');
 
-  await ses.send(
-    new SendEmailCommand({
-      FromEmailAddress: DIGEST_FROM,
-      Destination: { ToAddresses: [to] },
-      Content: {
-        Simple: {
-          Subject: { Data: subject },
-          Body: { Html: { Data: html }, Text: { Data: text } },
-        },
-      },
-    })
+  await sendEmail(to, subject, html, textParts.join('\n'));
+}
+
+/** Monthly: a cleanup review of the oldest pending items. Never archives anything. */
+async function sendMonthlyEmail(to: string, review: MonthlyReview): Promise<void> {
+  const shown = review.oldest.length;
+  const subject = `Your reading backlog — ${review.pending} pending`;
+  const heading = 'Your monthly backlog review';
+  const intro = `You have ${review.pending} worth-reading item${
+    review.pending === 1 ? '' : 's'
+  } pending. Here ${shown === 1 ? 'is the oldest' : `are the ${shown} oldest`}: read ${
+    shown === 1 ? 'it' : 'them'
+  }, or archive what no longer matters to you.`;
+
+  const html = emailShell(
+    heading,
+    intro,
+    sectionHtml('Oldest first', '', review.oldest.map(compactRow).join(''))
   );
+  const text = [
+    `${heading} — ${review.pending} pending.`,
+    `\nOldest first:\n${review.oldest.map(textLine).join('\n')}`,
+    APP_LINK ? `\nOpen your library: ${APP_LINK}` : '',
+  ].join('\n');
+
+  await sendEmail(to, subject, html, text);
 }

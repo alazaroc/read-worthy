@@ -119,6 +119,7 @@ export interface KnowledgeDocument extends Timestamped {
   userLabels?: string[]; // user's own free-form labels for organizing (e.g. "AWS SAA-C03")
   userFeedback?: 'up' | 'down'; // user's thumbs up/down on the classification (signal only)
   readingMinutes?: number; // estimated reading time in minutes (from Extraction.wordCount)
+  digestSentCount?: number; // how many weekly digest emails listed this doc (anti-repetition)
 }
 
 // A rejected import line and why it was rejected (Req 2.4).
