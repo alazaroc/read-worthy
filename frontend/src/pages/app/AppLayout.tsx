@@ -26,6 +26,28 @@ const NAV_ITEMS = [
   { to: '/app/add', label: 'Add content', icon: PlusCircle },
 ];
 
+// Per-user hint that onboarding is done, so a returning user is not blocked by a
+// loader on every app open. It is only a hint: the /profile fetch still runs in
+// the background and corrects it.
+function wasConfigured(key: string): boolean {
+  if (!key) return false;
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function rememberConfigured(key: string, configured: boolean): void {
+  if (!key) return;
+  try {
+    if (configured) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: the loader simply shows each time.
+  }
+}
+
 export default function AppLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -38,7 +60,11 @@ export default function AppLayout() {
   // to the library right after the first save bounced back to settings because
   // the async /profile fetch had not resolved yet). Once configured, we stop
   // re-fetching on every navigation — no per-route loader, no extra call.
-  const [checking, setChecking] = useState(true);
+  //
+  // A returning user who already finished onboarding skips the blocking loader:
+  // we remember that per user and verify in the background (see configuredKey).
+  const configuredKey = user ? `rw.profileConfigured.${user.sub}` : '';
+  const [checking, setChecking] = useState(() => !wasConfigured(configuredKey));
   const [notConfigured, setNotConfigured] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
@@ -72,14 +98,20 @@ export default function AppLayout() {
   useEffect(() => {
     if (configuredRef.current) return; // already past onboarding — no refetch
     let active = true;
-    setChecking(true);
+    // Only block the UI with the loader when we have no prior "configured" hint.
+    if (!wasConfigured(configuredKey)) setChecking(true);
     (async () => {
       try {
         const profile = await api.get<Profile>('/profile');
         if (!active) return;
         const stillNotConfigured = Boolean(profile.notConfigured);
         setNotConfigured(stillNotConfigured);
-        if (!stillNotConfigured) configuredRef.current = true;
+        if (!stillNotConfigured) {
+          configuredRef.current = true;
+          rememberConfigured(configuredKey, true);
+        } else {
+          rememberConfigured(configuredKey, false);
+        }
       } catch {
         // On a load error, don't trap the user — let them through.
         if (active) setNotConfigured(false);
@@ -90,7 +122,7 @@ export default function AppLayout() {
     return () => {
       active = false;
     };
-  }, [location.pathname]);
+  }, [location.pathname, configuredKey]);
 
   const onLogout = async () => {
     await logout();
