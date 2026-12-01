@@ -32,6 +32,33 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Scrollable modal panel with iOS-proof scroll hints: iOS hides scrollbars, so
+   fade shadows appear at the top/bottom edge only while there is more content
+   (local covers hide the scroll shadows once the edge is reached).
+   Longhands keep the panel's own bg-white color. */
+.scroll-hint-y {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  background-image:
+    linear-gradient(to bottom, white 30%, rgb(255 255 255 / 0%)),
+    linear-gradient(to top, white 30%, rgb(255 255 255 / 0%)),
+    linear-gradient(to bottom, rgb(0 0 0 / 14%), rgb(0 0 0 / 0%)),
+    linear-gradient(to top, rgb(0 0 0 / 14%), rgb(0 0 0 / 0%));
+  background-position:
+    center top,
+    center bottom,
+    center top,
+    center bottom;
+  background-size:
+    100% 24px,
+    100% 24px,
+    100% 10px,
+    100% 10px;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+}
+
 /* App-shell safe areas (notch / status bar / home indicator).
    Combine the base padding with env(safe-area-inset-*) so content does not
    overlap the status bar on iPhone (viewport-fit=cover). */

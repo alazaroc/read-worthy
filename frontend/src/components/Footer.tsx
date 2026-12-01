@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import GithubIcon from './ui/GithubIcon';
 import FeedbackModal from './FeedbackModal';
+import { useScrollLock } from '../lib/useScrollLock';
 
 // Optional feedback service, set at deploy time. Without it, "Feedback" links to GitHub Issues.
 const getFeedbackApiUrl = () => (import.meta.env.VITE_FEEDBACK_API_URL as string | undefined) || '';
@@ -78,6 +79,8 @@ export default function Footer() {
 }
 
 function AboutModal({ onClose }: { onClose: () => void }) {
+  useScrollLock();
+
   // Escape closes the modal.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -96,7 +99,7 @@ function AboutModal({ onClose }: { onClose: () => void }) {
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+        className="scroll-hint-y relative max-h-[85dvh] w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
+import { useScrollLock } from '../lib/useScrollLock';
 
 const APP_NAME = 'read-worthy';
 const MIN_DESCRIPTION_LENGTH = 10;
@@ -20,6 +21,8 @@ export default function FeedbackModal({ apiUrl, userEmail, onClose }: FeedbackMo
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<Status>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+
+  useScrollLock();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,7 +86,7 @@ export default function FeedbackModal({ apiUrl, userEmail, onClose }: FeedbackMo
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-sm rounded-xl bg-white p-6 shadow-xl"
+        className="scroll-hint-y relative max-h-[85dvh] w-full max-w-sm rounded-xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <button

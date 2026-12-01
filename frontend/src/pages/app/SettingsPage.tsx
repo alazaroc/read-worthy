@@ -17,6 +17,7 @@ import {
 import type { Profile, ProfileInput } from '@app/shared';
 import { MAX_PROFILE_CONTEXT_CHARS } from '@app/shared';
 import { api } from '../../lib/api';
+import { useScrollLock } from '../../lib/useScrollLock';
 import { useAuth } from '../../context/AuthContext';
 
 // Source of truth for scoring: either the saved rich text ("Enter directly")
@@ -1187,6 +1188,8 @@ function SourceToggle({ mode, onChange }: { mode: SourceMode; onChange: (m: Sour
 }
 
 function HowItWorksModal({ onClose }: { onClose: () => void }) {
+  useScrollLock();
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -1197,14 +1200,14 @@ function HowItWorksModal({ onClose }: { onClose: () => void }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 px-4 py-[max(1rem,env(safe-area-inset-top))]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-[max(1rem,env(safe-area-inset-top))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="help-title"
       onClick={onClose}
     >
       <div
-        className="my-auto w-full max-w-2xl overflow-x-hidden break-words rounded-xl bg-white p-6 shadow-xl [overflow-wrap:anywhere]"
+        className="scroll-hint-y max-h-[85dvh] w-full max-w-2xl overflow-x-hidden break-words rounded-xl bg-white p-6 shadow-xl [overflow-wrap:anywhere]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
@@ -1339,6 +1342,8 @@ function ImportModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useScrollLock();
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -1371,7 +1376,7 @@ function ImportModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+        className="scroll-hint-y max-h-[85dvh] w-full max-w-lg rounded-xl bg-white p-6 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
