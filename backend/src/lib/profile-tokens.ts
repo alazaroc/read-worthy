@@ -1,51 +1,52 @@
-import {
-  GetSecretValueCommand,
-  PutSecretValueCommand,
-  SecretsManagerClient,
-} from '@aws-sdk/client-secrets-manager';
+import { GetParameterCommand, PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 
 /**
- * One Secrets Manager secret holds EVERY user's private-repo token as a JSON
- * map `{ "<userSub>": "<token>" }`. One secret (not one-per-user) keeps cost
+ * One SSM SecureString parameter holds EVERY user's private-repo token as a JSON
+ * map `{ "<userSub>": "<token>" }`. One parameter (not one-per-user) keeps cost
  * flat at this scale. Tokens are fine-grained, read-only, single-repo PATs.
  *
- * The secret value is NEVER returned to the client — the profile handler only
+ * The parameter value is NEVER returned to the client — the profile handler only
  * exposes a `hasToken` boolean, and the worker reads the token server-side to
  * fetch a private profile source.
  */
-const sm = new SecretsManagerClient({});
-const secretId = () => process.env.PROFILE_TOKENS_SECRET ?? '';
+const ssm = new SSMClient({});
+const parameterName = () => process.env.PROFILE_TOKENS_PARAM ?? '';
 
 type TokenMap = Record<string, string>;
 
 async function readMap(): Promise<TokenMap> {
-  const id = secretId();
-  if (!id) return {};
+  const name = parameterName();
+  if (!name) return {};
   try {
-    const r = await sm.send(new GetSecretValueCommand({ SecretId: id }));
-    const raw = r.SecretString?.trim();
+    const r = await ssm.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
+    const raw = r.Parameter?.Value?.trim();
     if (!raw) return {};
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch {
-      // The secret exists but its value is not JSON yet (e.g. a freshly created
-      // secret still holding a default-generated string). Treat as empty — the
+      // The parameter exists but its value is not JSON. Treat as empty — the
       // next write replaces it with a proper JSON map.
       return {};
     }
     return parsed && typeof parsed === 'object' ? (parsed as TokenMap) : {};
   } catch (err) {
-    // ResourceNotFoundException (secret exists but has no version yet) → empty.
-    if (err instanceof Error && err.name === 'ResourceNotFoundException') return {};
+    if (err instanceof Error && err.name === 'ParameterNotFound') return {};
     throw err;
   }
 }
 
 async function writeMap(map: TokenMap): Promise<void> {
-  const id = secretId();
-  if (!id) return;
-  await sm.send(new PutSecretValueCommand({ SecretId: id, SecretString: JSON.stringify(map) }));
+  const name = parameterName();
+  if (!name) return;
+  await ssm.send(
+    new PutParameterCommand({
+      Name: name,
+      Value: JSON.stringify(map),
+      Type: 'SecureString',
+      Overwrite: true,
+    })
+  );
 }
 
 /** Whether a token is stored for this user (no value exposed). */

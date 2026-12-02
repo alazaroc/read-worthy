@@ -18,7 +18,7 @@ Convenciones de handlers backend → `conventions.md` (no duplicar aquí).
 
 ## Dominios (un handler Lambda cada uno, salvo pre-signup que es trigger Cognito)
 
-- **`profile`** (`/profile` GET/PUT, `/profile/import` POST, `/profile/sync` POST): CRUD del `Profile` único por usuario. Determinista EXCEPTO `import` (draftea perfil desde texto/CV pegado con una llamada Bedrock; no persiste, solo prellena) y `sync` (re-fetch LIVE del fichero fuente configurado y refresca el perfil). Lee/escribe el Secret `profile-tokens` (token privado por usuario para repos privados).
+- **`profile`** (`/profile` GET/PUT, `/profile/import` POST, `/profile/sync` POST): CRUD del `Profile` único por usuario. Determinista EXCEPTO `import` (draftea perfil desde texto/CV pegado con una llamada Bedrock; no persiste, solo prellena) y `sync` (re-fetch LIVE del fichero fuente configurado y refresca el perfil). Lee/escribe el parámetro SSM SecureString `profile-tokens` (token privado por usuario para repos privados).
 - **`imports`** (`/imports`, `/imports/{batchId}`): crea batches desde URLs pegadas, canonicaliza+dedup, encola análisis a SQS, sirve progreso. Determinista. Nunca llama a Bedrock.
 - **`documents`** (`/documents` GET, `/documents/{id}` GET/PATCH/DELETE, `/documents/{id}/reanalyze` POST): library (agrupada + counts + paginación) y detalle. GET/PATCH/DELETE + reanalyze NO es read-only: reanalyze resetea el doc a pending, ajusta COUNTS, crea un batch de un doc y re-encola a SQS. No llama a Bedrock directamente (lo hace el worker).
 - **`analysis-worker`**: disparado por SQS (no es ruta API). Pipeline por doc: fetch → readability → extracción Bedrock → scoring MKV determinista → explicación Bedrock → persiste → counters atómicos. **Único que escribe en el bucket S3 de contenido**; invoca Bedrock (como `profile`).
@@ -30,12 +30,12 @@ Convenciones de handlers backend → `conventions.md` (no duplicar aquí).
 - **Tipos/schemas/constantes + lógica pura** → `shared/src` (property-tested una vez, reusado por API y worker).
 - **Lógica API** → `backend/src/handlers/<dominio>.ts`.
 - **Helpers backend** → `backend/src/lib/`: `auth`, `dynamo` (doc client `ddb`), `handler-utils` (authenticate/parseBody), `response`, `ids` (newId/now), `zod-errors`, `bedrock`, `bedrock-converse` (wrapper Converse + reintentos con jitter, copiado igual en las otras apps con Bedrock), `retrieve` (fetch + Readability). No inlinear en handlers.
-- **Infra**: tablas + bucket en `storage-stack.ts`; rutas, Lambdas, SQS queue/DLQ, Secret `profile-tokens`, IAM, GSIs y policy Bedrock en `api-stack.ts`; Cognito en `auth-stack.ts`.
+- **Infra**: tablas + bucket en `storage-stack.ts`; rutas, Lambdas, SQS queue/DLQ, parámetro SSM SecureString `profile-tokens`, IAM, GSIs y policy Bedrock en `api-stack.ts`; Cognito en `auth-stack.ts`.
 - **Páginas front** → `frontend/src/pages/`; backend vía `lib/api.ts`, sesión vía `context/AuthContext.tsx`, rutas en `App.tsx`.
 
 ## Modelo de datos (DynamoDB, una tabla por entidad, PAY_PER_REQUEST, PITR, RETAIN)
 
-4 tablas (`users, profiles, batches, documents`) + 1 Secret (`profile-tokens`) + bucket S3.
+4 tablas (`users, profiles, batches, documents`) + 1 parámetro SSM SecureString (`profile-tokens`) + bucket S3.
 
 - **`profiles`** — un item por usuario. PK `userId` (Cognito `sub`). Sin SK ni GSI.
 - **`batches`** — un item por batch. PK `batchId`. GSI `byOwner` (PK `ownerId`, SK `createdAt`, newest-first). Líneas rechazadas en array acotado dentro del item.
