@@ -48,7 +48,7 @@ Provide `KIZ_API_URL` **plus** one auth strategy. In order of preference:
   stored) and saves a Cognito **refresh token**, the client id and the API URL to
   `~/.config/read-worthy/mcp-credentials.json` (mode `0600`; override with
   `KIZ_CREDENTIALS_FILE`). Env variables override the file. The server exchanges it for fresh id tokens and
-  renews them automatically. The refresh token lasts 30 days and is revocable
+  renews them automatically. The refresh token lasts 365 days and is revocable
   from Cognito — it is **not** your password. This is how OAuth-style MCP
   servers (GitHub, Slack, Google) work.
 

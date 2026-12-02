@@ -132,7 +132,7 @@ export class AuthStack extends cdk.Stack {
       },
       generateSecret: false,
       accessTokenValidity: cdk.Duration.hours(1),
-      refreshTokenValidity: cdk.Duration.days(30),
+      refreshTokenValidity: cdk.Duration.days(365),
       preventUserExistenceErrors: true,
       supportedIdentityProviders,
       ...(googleEnabled

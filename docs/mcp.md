@@ -75,7 +75,7 @@ Servers page. Open a new chat so the tools load, then ask things like _"what
 should I read this week?"_, _"show me my SKIP documents older than a month"_ or
 _"archive the ones I confirm and label the rest AWS"_.
 
-The token lasts 30 days. When the server reports it expired, repeat step 3. To
+The token lasts 365 days. When the server reports it expired, repeat step 3. To
 revoke local access, delete the credentials file.
 
 ## Configuration (environment only)
@@ -124,9 +124,9 @@ KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
 node mcp-server/dist/login.js
 ```
 
-A refresh token lasts 30 days, is **revocable from Cognito**, and is **not your
+A refresh token lasts 365 days, is **revocable from Cognito**, and is **not your
 password** — exactly the OAuth-style flow GitHub/Slack/Google MCP servers use.
-After 30 days the server fails with a clear error: run `kiz-login` again.
+After 365 days the server fails with a clear error: run `kiz-login` again.
 
 ### Google accounts — `kiz-login --from-browser`
 

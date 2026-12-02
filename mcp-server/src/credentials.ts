@@ -4,7 +4,7 @@
  *
  * Location: KIZ_CREDENTIALS_FILE, or ~/.config/read-worthy/mcp-credentials.json.
  * Written with mode 0600 (owner read/write only). It holds a Cognito REFRESH
- * token (never a password), revocable from Cognito and valid for 30 days.
+ * token (never a password), revocable from Cognito and valid for 365 days.
  * Environment variables always win over the file.
  */
 

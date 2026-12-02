@@ -200,7 +200,7 @@ async function main(): Promise<void> {
           null,
           2
         ) +
-        '\n\nThe token lasts 30 days. Run kiz-login again to renew it; delete the file to revoke ' +
+        '\n\nThe token lasts 365 days. Run kiz-login again to renew it; delete the file to revoke ' +
         'local access.\n'
     );
     return;

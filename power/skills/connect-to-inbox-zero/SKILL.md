@@ -25,7 +25,7 @@ token, email, or password. Required:
 - Authentication, ONE of:
   - `KIZ_REFRESH_TOKEN` + `KIZ_COGNITO_CLIENT_ID` (recommended) — a Cognito
     refresh token minted once with `kiz-login`. No password is stored and the
-    server renews its id tokens automatically for 30 days.
+    server renews its id tokens automatically for 365 days.
   - `KIZ_EMAIL` + `KIZ_PASSWORD` + `KIZ_COGNITO_CLIENT_ID` — the server performs
     a Cognito `USER_PASSWORD_AUTH` exchange at startup.
   - `KIZ_ID_TOKEN` — a ready-made Cognito id token for a quick test (expires in
