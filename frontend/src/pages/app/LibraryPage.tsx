@@ -9,6 +9,8 @@ import {
   Search,
   Globe,
   Star,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ExternalLink,
   SlidersHorizontal,
   RefreshCw,
@@ -143,6 +145,14 @@ export default function LibraryPage({ mode = 'library' }: { mode?: 'library' | '
   // #1: secondary filters (signals/site/topic/starred) are hidden behind a
   // "Filters" button so the article list is what fills the first screen.
   const [showFilters, setShowFilters] = useState(false);
+  // Show each card's full summary/explanation instead of the clamped preview.
+  // Remembered across visits: it is a reading preference, not a transient filter.
+  const [fullText, setFullText] = useState(readFullTextPreference);
+  const toggleFullText = () => {
+    const next = !fullText;
+    setFullText(next);
+    localStorage.setItem(FULL_TEXT_STORAGE_KEY, String(next));
+  };
   // Per-document in-flight lifecycle action (archive/delete) to disable buttons.
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -714,12 +724,30 @@ export default function LibraryPage({ mode = 'library' }: { mode?: 'library' | '
                 To read{starredCount > 0 ? ` (${starredCount})` : ''}
               </button>
 
+              <button
+                type="button"
+                onClick={toggleFullText}
+                aria-pressed={fullText}
+                className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition ${
+                  fullText
+                    ? 'bg-indigo-50 text-indigo-700 ring-indigo-200'
+                    : 'bg-white text-gray-600 ring-gray-200 hover:bg-gray-50'
+                }`}
+              >
+                {fullText ? (
+                  <ChevronsDownUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronsUpDown className="h-3.5 w-3.5" />
+                )}
+                {fullText ? 'Show less' : 'Show full text'}
+              </button>
+
               {/* "More filters" (signals / site / topic) on the right. */}
               <button
                 type="button"
                 onClick={() => setShowFilters((v) => !v)}
                 aria-expanded={showFilters}
-                className={`ml-auto inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ring-1 transition ${
                   showFilters || activeFilterCount > 0
                     ? 'bg-indigo-50 text-indigo-700 ring-indigo-200'
                     : 'bg-white text-gray-600 ring-gray-200 hover:bg-gray-50'
@@ -931,6 +959,7 @@ export default function LibraryPage({ mode = 'library' }: { mode?: 'library' | '
                   <DocumentRow
                     doc={doc}
                     busy={busyId === doc.documentId}
+                    fullText={fullText}
                     onOpen={rememberScroll}
                     onToggleStar={() => void toggleStar(doc)}
                     onToggleArchive={() => void toggleArchive(doc)}
@@ -973,9 +1002,20 @@ function LibrarySkeleton() {
   );
 }
 
+const FULL_TEXT_STORAGE_KEY = 'library.fullText';
+
+function readFullTextPreference(): boolean {
+  try {
+    return localStorage.getItem(FULL_TEXT_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 function DocumentRow({
   doc,
   busy,
+  fullText,
   onOpen,
   onToggleStar,
   onToggleArchive,
@@ -984,6 +1024,7 @@ function DocumentRow({
 }: {
   doc: KnowledgeDocument;
   busy: boolean;
+  fullText: boolean;
   onOpen: () => void;
   onToggleStar: () => void;
   onToggleArchive: () => void;
@@ -1194,13 +1235,15 @@ function DocumentRow({
                 without trusting the personalised verdict. Falls back to the
                 explanation alone for documents analysed before summaries. */}
             {doc.extraction?.summary && (
-              <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-gray-700">
+              <p
+                className={`mt-2 text-sm leading-relaxed text-gray-700 ${fullText ? '' : 'line-clamp-3'}`}
+              >
                 {doc.extraction.summary}
               </p>
             )}
             {doc.explanation && (
               <p
-                className={`line-clamp-2 leading-relaxed text-gray-500 ${
+                className={`leading-relaxed text-gray-500 ${fullText ? '' : 'line-clamp-2'} ${
                   doc.extraction?.summary ? 'mt-1.5 text-xs' : 'mt-2 text-sm'
                 }`}
               >

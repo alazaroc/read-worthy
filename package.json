@@ -4,7 +4,7 @@
   "private": true,
   "description": "Read Worthy — tells you which links in your reading backlog deserve your time, and why. Serverless on AWS (React + Vite + CDK + Cognito + Bedrock).",
   "engines": {
-    "node": ">=22.22.1"
+    "node": ">=26.0.0"
   },
   "workspaces": [
     "shared",

@@ -3,6 +3,7 @@ import {
   CognitoIdentityProviderClient,
   ListUsersCommand,
   AdminLinkProviderForUserCommand,
+  AdminUpdateUserAttributesCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 
 const client = new CognitoIdentityProviderClient({});
@@ -80,6 +81,20 @@ export const handler: PreSignUpTriggerHandler = async (event) => {
       },
     })
   );
+
+  // Cognito does not copy Google's mapped attributes onto a linked native
+  // user, and the ID token carries the native user's attributes. Copy the
+  // photo now, or the `picture` claim never reaches the header avatar.
+  const picture = event.request.userAttributes.picture;
+  if (destinationIsNative && picture) {
+    await client.send(
+      new AdminUpdateUserAttributesCommand({
+        UserPoolId: event.userPoolId,
+        Username: existing.Username,
+        UserAttributes: [{ Name: 'picture', Value: picture }],
+      })
+    );
+  }
 
   event.response.autoConfirmUser = true;
   event.response.autoVerifyEmail = true;

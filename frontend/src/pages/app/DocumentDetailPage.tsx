@@ -23,6 +23,9 @@ import { MAX_USER_LABELS_PER_DOC, MAX_USER_LABEL_LENGTH } from '@app/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 
+const MAX_LABEL_SCAN_PAGES = 50;
+const MAX_VISIBLE_SUGGESTIONS = 20;
+
 // Visual treatment for the single recommendation verdict (Req 6.1). The state
 // is the one obvious next action, so it gets the most prominent styling.
 const STATE_STYLES: Record<RecommendationState, string> = {
@@ -123,10 +126,21 @@ export default function DocumentDetailPage() {
   // suggestions when adding a label. Best effort: typing a new one always works.
   const [knownLabels, setKnownLabels] = useState<string[]>([]);
   useEffect(() => {
-    api
-      .get<LibraryResponse>('/documents')
-      .then((res) => setKnownLabels(rankLabelsByUse(res.documents)))
-      .catch(() => undefined);
+    // The library endpoint is paginated: follow the cursor so labels used only
+    // on later pages are suggested too.
+    const loadAllLabels = async () => {
+      const all: KnowledgeDocument[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < MAX_LABEL_SCAN_PAGES; page++) {
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+        const res = await api.get<LibraryResponse>(`/documents${query}`);
+        all.push(...res.documents);
+        cursor = res.nextCursor;
+        if (!cursor) break;
+      }
+      setKnownLabels(rankLabelsByUse(all));
+    };
+    loadAllLabels().catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -808,6 +822,21 @@ function LabelEditor({
           ))}
         </datalist>
       </div>
+      {available.length > 0 && labels.length < MAX_USER_LABELS_PER_DOC && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-gray-400">Your labels:</span>
+          {available.slice(0, MAX_VISIBLE_SUGGESTIONS).map((label) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => onSave([...labels, label])}
+              className="cursor-pointer rounded-full border border-gray-200 px-2.5 py-0.5 text-xs text-gray-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+            >
+              + {label}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
