@@ -105,3 +105,10 @@ html {
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Sin rebote nativo del documento en iOS: al tirar para refrescar la cabecera se queda quieta
+   y solo se desplaza el contenido (igual que en playingpadel). */
+html,
+body {
+  overscroll-behavior-y: none;
+}
