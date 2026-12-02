@@ -12,7 +12,6 @@ import * as eventsources from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
-import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Construct } from 'constructs';
 import * as path from 'path';
@@ -98,18 +97,18 @@ export class ApiStack extends cdk.Stack {
       deadLetterQueue: { maxReceiveCount: 3, queue: analysisDlq },
     });
 
-    // ── Secrets Manager: ONE secret holding every user's private-repo token ──
-    // A single secret whose value is a JSON map { "<userSub>": "<token>", ... }.
-    // One secret (not one-per-user) keeps cost flat (~$0.40/mo total) at this
-    // scale; the profile handler reads+writes the map, the worker reads it to
-    // fetch a user's private profile source. Tokens are fine-grained,
-    // read-only, single-repo PATs → low blast radius.
-    const profileTokens = new secretsmanager.Secret(this, 'ProfileTokens', {
-      secretName: naming.standard('profile-tokens'),
-      description: 'JSON map of userSub → private-repo access token (fine-grained, read-only).',
-      // Start as an empty JSON map (not a generated password) so the handler's
-      // JSON.parse succeeds on first read.
-      secretStringValue: cdk.SecretValue.unsafePlainText('{}'),
+    // ── SSM SecureString: ONE parameter holding every user's private-repo token ──
+    // Value is a JSON map { "<userSub>": "<token>", ... }. CloudFormation cannot
+    // create SecureString parameters, so it is created once by hand (see
+    // INSTALL.md) and only referenced here. Tokens are fine-grained, read-only,
+    // single-repo PATs → low blast radius. Encrypted with the AWS-managed key
+    // alias/aws/ssm, whose key policy already allows principals in this account
+    // that can call SSM, so no explicit kms:* grant is needed.
+    const profileTokensParamName = naming.ssm('profile-tokens');
+    const profileTokensParamArn = cdk.Stack.of(this).formatArn({
+      service: 'ssm',
+      resource: 'parameter',
+      resourceName: profileTokensParamName.replace(/^\//, ''),
     });
 
     const commonEnv = {
@@ -120,7 +119,7 @@ export class ApiStack extends cdk.Stack {
       TABLE_BATCHES: tableNames.batches,
       TABLE_DOCUMENTS: tableNames.documents,
       ANALYSIS_QUEUE_URL: analysisQueue.queueUrl,
-      PROFILE_TOKENS_SECRET: profileTokens.secretName,
+      PROFILE_TOKENS_PARAM: profileTokensParamName,
     };
 
     // ── HTTP API (API Gateway v2): cheaper and faster than REST, with a native JWT authorizer. ──
@@ -240,8 +239,12 @@ export class ApiStack extends cdk.Stack {
     });
     tables.profiles.grantReadWriteData(profileFn);
     // Reads + writes the per-user token map (store/clear a private-repo token).
-    profileTokens.grantRead(profileFn);
-    profileTokens.grantWrite(profileFn);
+    profileFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['ssm:GetParameter', 'ssm:PutParameter'],
+        resources: [profileTokensParamArn],
+      })
+    );
     // Profile import (POST /profile/import) drafts a profile from fetched/pasted
     // text via one Bedrock call, so this handler also needs InvokeModel.
     profileFn.addToRolePolicy(bedrockInvokePolicy());
@@ -312,7 +315,9 @@ export class ApiStack extends cdk.Stack {
     tables.profiles.grantReadData(analysisWorkerFn);
     contentBucket.grantReadWrite(analysisWorkerFn);
     // Worker reads the per-user token map to fetch a private profile source.
-    profileTokens.grantRead(analysisWorkerFn);
+    analysisWorkerFn.addToRolePolicy(
+      new iam.PolicyStatement({ actions: ['ssm:GetParameter'], resources: [profileTokensParamArn] })
+    );
     grantQueryIndexes(analysisWorkerFn, tableNames.documents); // GSIs byOwner, byOwnerState
 
     // Bedrock invoke for the configured model (shared policy, computed above).

@@ -68,6 +68,18 @@ Bootstrap CDK once per account/region:
 cdk bootstrap aws://<your-account-id>/<your-region>
 ```
 
+### 2b. Create the private-repo tokens parameter (once)
+
+CloudFormation cannot create SecureString parameters, so create it by hand before
+the first deploy (skip if it already exists; never use `--overwrite` here, it would
+wipe stored tokens). Standard tier, AWS-managed key, no cost:
+
+```bash
+aws ssm put-parameter --name "/read-worthy/prod/profile-tokens" \
+  --value '{}' --type SecureString --key-id alias/aws/ssm --tier Standard \
+  --region your-region
+```
+
 ### 3. Deploy
 
 ```bash

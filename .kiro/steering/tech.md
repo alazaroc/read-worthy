@@ -12,7 +12,7 @@
 - **`shared` (`@app/shared`)**: tipos, constantes, zod y TODA la lógica determinista pura (canonicalización URL, dedup keys, concept-set math, scoring MKV, state mapping), property-tested una vez. Build ANTES que backend/frontend.
 - **`frontend` (`@app/frontend`)**: React 18 + Vite **8** + Tailwind 3.4, PWA vía `vite-plugin-pwa` (`registerType: "prompt"`), Amplify (Cognito), **`react-router-dom` v7**. Cliente API (`lib/api.ts`) con retry + backoff exponencial. Tests Vitest + Testing Library + jsdom.
 - **`backend` (`@app/backend`)**: Lambda TS ESM, AWS SDK v3, `zod`, `aws-jwt-verify`. Extracción de contenido con `@mozilla/readability` + `jsdom` (NO headless browser). Tests Jest + ts-jest; property tests `fast-check`.
-- **`infra/cdk` (`@app/infra`)**: AWS CDK, `NodejsFunction`/esbuild para bundling. Stacks: `storage` (4 tablas DynamoDB + bucket S3 privado), `auth` (Cognito, **sign-up público** `selfSignUpEnabled: true`, trigger pre-signup auto-confirma, **MFA OFF**), `api` (HTTP API v2 + Lambdas + SQS queue/DLQ + Secret profile-tokens + IAM Bedrock), `frontend` (S3 + CloudFront).
+- **`infra/cdk` (`@app/infra`)**: AWS CDK, `NodejsFunction`/esbuild para bundling. Stacks: `storage` (4 tablas DynamoDB + bucket S3 privado), `auth` (Cognito, **sign-up público** `selfSignUpEnabled: true`, trigger pre-signup auto-confirma, **MFA OFF**), `api` (HTTP API v2 + Lambdas + SQS queue/DLQ + SSM SecureString profile-tokens + IAM Bedrock), `frontend` (S3 + CloudFront).
 
 ## Runtime architecture
 
