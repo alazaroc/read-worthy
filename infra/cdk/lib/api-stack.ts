@@ -427,8 +427,8 @@ export class ApiStack extends cdk.Stack {
       architecture: lambda.Architecture.ARM_64,
       tracing: lambda.Tracing.ACTIVE,
       bundling: { externalModules: ['@aws-sdk/*'], minify: true },
-      // Scans deferred queues + per-owner dedupe/enqueue + SES sends; bounded.
-      timeout: cdk.Duration.seconds(300),
+      // Scans deferred queues + per-owner dedupe/enqueue + SES sends; bounded (max observed ~0.3 s).
+      timeout: cdk.Duration.seconds(60),
       memorySize: 512,
       environment: {
         ...commonEnv,
