@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type {
   KnowledgeDocument,
+  LibraryResponse,
   RecommendationState,
   RecommendationTag,
   Scores,
@@ -117,6 +118,16 @@ export default function DocumentDetailPage() {
       setReanalyzing(false);
     }
   };
+
+  // Labels already used across the library, most frequent first, offered as
+  // suggestions when adding a label. Best effort: typing a new one always works.
+  const [knownLabels, setKnownLabels] = useState<string[]>([]);
+  useEffect(() => {
+    api
+      .get<LibraryResponse>('/documents')
+      .then((res) => setKnownLabels(rankLabelsByUse(res.documents)))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     // Reload whenever the document id in the route changes.
@@ -400,7 +411,11 @@ export default function DocumentDetailPage() {
       )}
 
       {doc && (
-        <LabelEditor labels={doc.userLabels ?? []} onSave={(l) => void handleSaveLabels(l)} />
+        <LabelEditor
+          labels={doc.userLabels ?? []}
+          suggestions={knownLabels}
+          onSave={(l) => void handleSaveLabels(l)}
+        />
       )}
 
       {loading ? (
@@ -708,8 +723,25 @@ function ScoreStat({
 // Free-form user labels for a document: add with Enter, remove with ×. Saves
 // the whole set via PATCH on each change. Caps mirror the shared schema so the
 // UI never offers more than the backend accepts.
-function LabelEditor({ labels, onSave }: { labels: string[]; onSave: (labels: string[]) => void }) {
+function rankLabelsByUse(documents: KnowledgeDocument[]): string[] {
+  const counts = new Map<string, number>();
+  for (const doc of documents) {
+    for (const label of doc.userLabels ?? []) counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([label]) => label);
+}
+
+function LabelEditor({
+  labels,
+  suggestions,
+  onSave,
+}: {
+  labels: string[];
+  suggestions: string[];
+  onSave: (labels: string[]) => void;
+}) {
   const [draft, setDraft] = useState('');
+  const available = suggestions.filter((s) => !labels.includes(s));
 
   const add = () => {
     const value = draft.trim();
@@ -765,10 +797,16 @@ function LabelEditor({ labels, onSave }: { labels: string[]; onSave: (labels: st
               }
             }}
             onBlur={add}
+            list="known-labels"
             placeholder={labels.length ? 'Add label…' : 'e.g. AWS SAA-C03'}
             className="min-w-[8rem] flex-1 rounded border border-gray-200 px-2 py-1 text-sm focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
           />
         )}
+        <datalist id="known-labels">
+          {available.map((label) => (
+            <option key={label} value={label} />
+          ))}
+        </datalist>
       </div>
     </section>
   );
