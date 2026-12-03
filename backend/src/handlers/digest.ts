@@ -7,6 +7,7 @@ import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import {
   DIGEST_SLOT,
   DIGEST_SLOT_HOUR,
+  RECOMMENDATION_LABEL,
   TABLE_NAMES,
   selectMonthlyReview,
   selectWeeklyDigest,
@@ -26,13 +27,13 @@ import { ddb } from '../lib/dynamo.js';
  * independent, separately-opted-in digests that share the same slot/timezone:
  *
  *   WEEKLY  — sent when (digestDay, digestSlot) matches this firing. Body is
- *             the user's starred picks plus what's new in the LAST 7 DAYS. A doc
+ *             the user's favorites plus what's new in the LAST 7 DAYS. A doc
  *             is listed in at most DIGEST_MAX_REPEATS weekly emails, then only
  *             counted (see shared/src/digest.ts).
  *   MONTHLY — sent when it's the LAST day of the month (UTC) and this firing's
- *             slot matches the user's digestSlot. A cleanup review: how many
- *             worth-reading docs are pending and the oldest ones, each with an
- *             Archive link. Nothing is archived automatically.
+ *             slot matches the user's digestSlot. A light review of favorites
+ *             and strong recommendations, each with an Archive link. Nothing
+ *             is archived automatically and no "backlog" is created.
  *
  * Design choice (user's): the user picks a coarse slot, not an exact hour, so
  * the backend runs at most 3 fixed times a day regardless of users/timezones.
@@ -131,14 +132,14 @@ async function sendFor(profile: Profile, kind: DigestKind): Promise<boolean> {
     const docs = await analyzedDocuments(profile.userId);
     if (kind === 'monthly') {
       const review = selectMonthlyReview(docs);
-      if (review.oldest.length === 0) return false; // nothing pending → no email
+      if (review.items.length === 0) return false; // nothing to review → no email
       const email = await emailForUser(profile.userId);
       if (!email) return false;
       await sendMonthlyEmail(email, review);
       return true;
     }
     const sections = selectWeeklyDigest(docs, Date.now());
-    const listed = [...sections.starred, ...sections.read, ...sections.skim, ...sections.skip];
+    const listed = [...sections.favorites, ...sections.read, ...sections.skim, ...sections.skip];
     if (listed.length === 0) return false; // nothing to send → no empty email
     const email = await emailForUser(profile.userId);
     if (!email) return false;
@@ -281,9 +282,9 @@ const APP_LINK = APP_URL ? `${APP_URL}/app/library` : '';
 // distinguishable in the email, not flat text). Email clients need literal
 // inline colors — theme vars do not apply here.
 const VERDICT_CHIP: Record<string, { label: string; bg: string; fg: string }> = {
-  READ: { label: 'Worth it', bg: '#dcfce7', fg: '#166534' },
-  SKIM: { label: 'Maybe', bg: '#fef3c7', fg: '#92400e' },
-  SKIP: { label: 'Skip', bg: '#f3f4f6', fg: '#4b5563' },
+  READ: { label: RECOMMENDATION_LABEL.READ, bg: '#dcfce7', fg: '#166534' },
+  SKIM: { label: RECOMMENDATION_LABEL.SKIM, bg: '#fef3c7', fg: '#92400e' },
+  SKIP: { label: RECOMMENDATION_LABEL.SKIP, bg: '#f3f4f6', fg: '#4b5563' },
 };
 
 function verdictChip(state: string | undefined): string {
@@ -354,7 +355,7 @@ function actionLinks(d: KnowledgeDocument): string {
   return `<div style="font-size:12px;margin-top:8px;">${parts.join(sep)}</div>`;
 }
 
-/** Full detail row for a READ / starred item: a header (thumbnail left, chip +
+/** Full detail row for a READ / favorite item: a header (thumbnail left, chip +
  * title + priority right) over a FULL-WIDTH body (why / what / claims / links).
  * Keeping the body full-width stops the text being crushed into a narrow column
  * next to the image on phones. */
@@ -460,21 +461,21 @@ async function sendEmail(to: string, subject: string, html: string, text: string
   );
 }
 
-/** Weekly: starred picks + what's new in the last 7 days (each doc at most N times). */
+/** Weekly: favorites + what's new in the last 7 days (each doc at most N times). */
 async function sendWeeklyEmail(to: string, sections: WeeklyDigest): Promise<void> {
-  // Counts what the email SHOWS as worth the user's time: starred + READ + SKIM.
-  const worthCount = sections.starred.length + sections.read.length + sections.skim.length;
-  const subject = `Your weekly reading — ${worthCount} worth it`;
+  // Counts what the email SHOWS as worth the user's time: favorites + READ + SKIM.
+  const worthCount = sections.favorites.length + sections.read.length + sections.skim.length;
+  const subject = `Your weekly reading — ${worthCount} worth your time`;
   const heading = 'Your weekly reading';
-  const intro = `${worthCount} item${worthCount === 1 ? '' : 's'} worth your time — your picks, plus what's new in the last 7 days.`;
+  const intro = `${worthCount} item${worthCount === 1 ? '' : 's'} worth your time — your favorites, plus what's new in the last 7 days.`;
 
-  const starredHtml = sectionHtml(
-    '★ Your “to read” list',
-    'Items you picked — your call beats the AI’s.',
-    sections.starred.map(detailRow).join('')
+  const favoritesHtml = sectionHtml(
+    '★ Your favorites',
+    'Your picks — your call beats the AI’s.',
+    sections.favorites.map(detailRow).join('')
   );
-  const readHtml = sectionHtml('Worth reading', '', sections.read.map(detailRow).join(''));
-  const skimHtml = sectionHtml('Worth a skim', '', sections.skim.map(compactRow).join(''));
+  const readHtml = sectionHtml('Read', '', sections.read.map(detailRow).join(''));
+  const skimHtml = sectionHtml('Skim', '', sections.skim.map(compactRow).join(''));
   // SKIP folded into a <details> so it never pads the body, but is there in
   // case the AI skipped something that's actually for you.
   const skipRows = sections.skip.map(compactRow).join('');
@@ -485,7 +486,7 @@ async function sendWeeklyEmail(to: string, sections: WeeklyDigest): Promise<void
 
   const seenLine =
     sections.alreadySent > 0
-      ? `<p style="font-size:13px;color:#555;margin:20px 0 0;"><strong>${sections.alreadySent}</strong> pending item${
+      ? `<p style="font-size:13px;color:#555;margin:20px 0 0;"><strong>${sections.alreadySent}</strong> item${
           sections.alreadySent === 1 ? '' : 's'
         } you already saw in earlier emails ${sections.alreadySent === 1 ? 'is' : 'are'} not repeated here${
           APP_LINK
@@ -497,16 +498,14 @@ async function sendWeeklyEmail(to: string, sections: WeeklyDigest): Promise<void
   const html = emailShell(
     heading,
     intro,
-    `${starredHtml}${readHtml}${skimHtml}${skipHtml}${seenLine}`
+    `${favoritesHtml}${readHtml}${skimHtml}${skipHtml}${seenLine}`
   );
 
   const textParts: string[] = [`${heading} — ${worthCount} worth reading.`];
-  if (sections.starred.length)
-    textParts.push(`\n★ To read:\n${sections.starred.map(textLine).join('\n')}`);
-  if (sections.read.length)
-    textParts.push(`\nWorth reading:\n${sections.read.map(textLine).join('\n')}`);
-  if (sections.skim.length)
-    textParts.push(`\nWorth a skim:\n${sections.skim.map(textLine).join('\n')}`);
+  if (sections.favorites.length)
+    textParts.push(`\n★ Favorites:\n${sections.favorites.map(textLine).join('\n')}`);
+  if (sections.read.length) textParts.push(`\nRead:\n${sections.read.map(textLine).join('\n')}`);
+  if (sections.skim.length) textParts.push(`\nSkim:\n${sections.skim.map(textLine).join('\n')}`);
   if (sections.skip.length)
     textParts.push(
       `\nThe AI skipped ${sections.skip.length}:\n${sections.skip.map(textLine).join('\n')}`
@@ -518,25 +517,23 @@ async function sendWeeklyEmail(to: string, sections: WeeklyDigest): Promise<void
   await sendEmail(to, subject, html, textParts.join('\n'));
 }
 
-/** Monthly: a cleanup review of the oldest pending items. Never archives anything. */
+/** Monthly: a light review of favorites + strong recommendations. No backlog language. */
 async function sendMonthlyEmail(to: string, review: MonthlyReview): Promise<void> {
-  const shown = review.oldest.length;
-  const subject = `Your reading backlog — ${review.pending} pending`;
-  const heading = 'Your monthly backlog review';
-  const intro = `You have ${review.pending} worth-reading item${
-    review.pending === 1 ? '' : 's'
-  } pending. Here ${shown === 1 ? 'is the oldest' : `are the ${shown} oldest`}: read ${
-    shown === 1 ? 'it' : 'them'
-  }, or archive what no longer matters to you.`;
+  const shown = review.items.length;
+  const subject = `Still worth your attention — ${review.total} item${review.total === 1 ? '' : 's'}`;
+  const heading = 'Your monthly Read Worthy review';
+  const intro = `A fresh look at ${review.total} favorite${review.total === 1 ? '' : 's'} and strong recommendation${
+    review.total === 1 ? '' : 's'
+  }. Here ${shown === 1 ? 'is one' : `are ${shown}`} to revisit — open what still matters, or archive what no longer does.`;
 
   const html = emailShell(
     heading,
     intro,
-    sectionHtml('Oldest first', '', review.oldest.map(compactRow).join(''))
+    sectionHtml('Worth another look', '', review.items.map(compactRow).join(''))
   );
   const text = [
-    `${heading} — ${review.pending} pending.`,
-    `\nOldest first:\n${review.oldest.map(textLine).join('\n')}`,
+    `${heading} — ${review.total} item(s).`,
+    `\nWorth another look:\n${review.items.map(textLine).join('\n')}`,
     APP_LINK ? `\nOpen your library: ${APP_LINK}` : '',
   ].join('\n');
 

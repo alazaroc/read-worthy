@@ -35,7 +35,7 @@ describe('selectWeeklyDigest', () => {
     const fresh = doc({ starred: true, digestSentCount: DIGEST_MAX_REPEATS - 1 });
     const seen = doc({ starred: true, digestSentCount: DIGEST_MAX_REPEATS });
     const r = selectWeeklyDigest([fresh, seen], NOW);
-    expect(r.starred.map((d) => d.documentId)).toEqual([fresh.documentId]);
+    expect(r.favorites.map((d) => d.documentId)).toEqual([fresh.documentId]);
     expect(r.alreadySent).toBe(1);
   });
 
@@ -43,7 +43,7 @@ describe('selectWeeklyDigest', () => {
     const oldStarred = doc({ starred: true, updatedAt: iso(NOW - 60 * DAY) });
     const oldRead = doc({ updatedAt: iso(NOW - 60 * DAY) });
     const r = selectWeeklyDigest([oldStarred, oldRead], NOW);
-    expect(r.starred).toHaveLength(1);
+    expect(r.favorites).toHaveLength(1);
     expect(r.read).toHaveLength(0);
   });
 
@@ -71,14 +71,14 @@ describe('selectWeeklyDigest', () => {
 });
 
 describe('selectMonthlyReview', () => {
-  it('returns the oldest pending worth-reading docs and the full pending count', () => {
+  it('returns a bounded review list and the full eligible total', () => {
     const docs = Array.from({ length: DIGEST_MONTHLY_OLDEST + 3 }, (_, i) =>
       doc({ createdAt: iso(NOW - (i + 1) * DAY) })
     );
     const r = selectMonthlyReview(docs);
-    expect(r.pending).toBe(DIGEST_MONTHLY_OLDEST + 3);
-    expect(r.oldest).toHaveLength(DIGEST_MONTHLY_OLDEST);
-    expect(r.oldest[0].documentId).toBe(docs[docs.length - 1].documentId);
+    expect(r.total).toBe(DIGEST_MONTHLY_OLDEST + 3);
+    expect(r.items).toHaveLength(DIGEST_MONTHLY_OLDEST);
+    expect(r.items[0].documentId).toBe(docs[docs.length - 1].documentId);
   });
 
   it('includes starred SKIP docs but leaves out plain SKIP and archived ones', () => {
@@ -86,7 +86,16 @@ describe('selectMonthlyReview', () => {
     const plainSkip = doc({ recommendationState: 'SKIP' });
     const archived = doc({ archived: true });
     const r = selectMonthlyReview([starredSkip, plainSkip, archived]);
-    expect(r.oldest.map((d) => d.documentId)).toEqual([starredSkip.documentId]);
-    expect(r.pending).toBe(1);
+    expect(r.items.map((d) => d.documentId)).toEqual([starredSkip.documentId]);
+    expect(r.total).toBe(1);
+  });
+
+  it('drops documents with an explicit knowledge signal from recommendation surfaces', () => {
+    const known = doc({ knowledgeSignal: 'known' });
+    const read = doc({ knowledgeSignal: 'read' });
+    const fresh = doc();
+    const r = selectWeeklyDigest([known, read, fresh], NOW);
+    expect(r.read.map((d) => d.documentId)).toEqual([fresh.documentId]);
+    expect(r.total).toBe(1);
   });
 });

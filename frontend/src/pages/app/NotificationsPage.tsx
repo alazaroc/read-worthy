@@ -112,8 +112,8 @@ export default function NotificationsPage() {
             <span>
               <span className="block text-sm font-semibold text-gray-800">Weekly email digest</span>
               <span className="block text-xs text-gray-500">
-                The week’s worth-reading links, plus your “to read” picks. We skip the email on a
-                week with nothing new.
+                The week’s worth-reading links, plus your favorites. We skip the email on a week
+                with nothing new.
               </span>
             </span>
           </label>
@@ -169,8 +169,8 @@ export default function NotificationsPage() {
                 Monthly email digest
               </span>
               <span className="block text-xs text-gray-500">
-                On the <strong>last day of each month</strong>, everything still worth reading in
-                your library — a backlog review.
+                On the <strong>last day of each month</strong>, a fresh look at your favorites and
+                strongest recommendations — no backlog to clear.
               </span>
             </span>
           </label>
