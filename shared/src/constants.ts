@@ -41,6 +41,17 @@ export type RecommendationState = (typeof RECOMMENDATION_STATE)[number];
 export const RECOMMENDATION_TAG = ['REDUNDANT', 'OUTDATED', 'REFERENCE', 'FRESH'] as const;
 export type RecommendationTag = (typeof RECOMMENDATION_TAG)[number];
 
+// Explicit user knowledge signal. This is the ONLY thing that feeds the
+// "already known" concept set used by MKV. Importing, archiving or receiving a
+// recommendation never implies knowledge.
+export const KNOWLEDGE_SIGNAL = ['read', 'known'] as const;
+export type KnowledgeSignal = (typeof KNOWLEDGE_SIGNAL)[number];
+
+// Explicit content preference used to tune FUTURE recommendations. Kept
+// separate from verdict-accuracy feedback (userFeedback).
+export const CONTENT_PREFERENCE = ['more', 'less'] as const;
+export type ContentPreference = (typeof CONTENT_PREFERENCE)[number];
+
 // Estimated reading difficulty of a document.
 export const DIFFICULTY = ['INTRO', 'INTERMEDIATE', 'ADVANCED', 'EXPERT'] as const;
 export type Difficulty = (typeof DIFFICULTY)[number];

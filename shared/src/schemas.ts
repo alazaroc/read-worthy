@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  CONTENT_PREFERENCE,
+  KNOWLEDGE_SIGNAL,
   RECOMMENDATION_STATE,
   ROLES,
   MAX_PROFILE_CONTEXT_CHARS,
@@ -116,13 +118,16 @@ export const libraryQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-// Document PATCH: user lifecycle + feedback. At least one field required.
-// `userFeedback: null` clears a prior thumbs rating.
+// Document PATCH: user lifecycle + independent personal signals. At least one
+// field is required. `userFeedback` rates verdict accuracy; `contentPreference`
+// tunes future ranking; `knowledgeSignal` feeds the acquired-knowledge set.
 export const documentPatchSchema = z
   .object({
     archived: z.boolean().optional(),
-    starred: z.boolean().optional(),
+    starred: z.boolean().optional(), // favorite (API name kept for compatibility)
     userFeedback: z.enum(['up', 'down']).nullable().optional(),
+    contentPreference: z.enum(CONTENT_PREFERENCE).nullable().optional(),
+    knowledgeSignal: z.enum(KNOWLEDGE_SIGNAL).nullable().optional(),
     // Free-form user labels. Replaces the whole set; trimmed, de-duped,
     // bounded. An empty array clears all labels.
     userLabels: z
@@ -141,6 +146,8 @@ export const documentPatchSchema = z
       v.archived !== undefined ||
       v.starred !== undefined ||
       v.userFeedback !== undefined ||
+      v.contentPreference !== undefined ||
+      v.knowledgeSignal !== undefined ||
       v.userLabels !== undefined,
     {
       message: 'Nothing to update',

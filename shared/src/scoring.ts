@@ -9,7 +9,7 @@
 // Recommendation state mapping.
 
 import type { RecommendationState, RecommendationTag } from './constants.js';
-import type { Scores } from './types.js';
+import type { Extraction, Profile, Scores } from './types.js';
 
 // ---------------------------------------------------------------------------
 // Concept-set math (Req 5.6, 5.7; CP-7, CP-8)
@@ -39,8 +39,8 @@ function coverage(docConcepts: Set<string>, known: Set<string>): number {
 export interface ScoreInput {
   docConcepts: Set<string>;
   docTopics: Set<string>;
-  interests: Set<string>; // high ∪ medium ∪ currentlyResearching
-  known: Set<string>; // alreadyKnown ∪ prior document concepts
+  interests: Set<string>; // high ∪ medium ∪ currentlyResearching ∪ activeContexts
+  known: Set<string>; // alreadyKnown ∪ concepts from explicit read/known signals
   publishedAt?: string; // ISO, optional
   now: Date; // injected for determinism/testability
   isExactPriorDuplicate: boolean; // canonicalUrl seen before (Req 5.4)
@@ -81,35 +81,34 @@ export function computeFreshness(i: ScoreInput): number {
 }
 
 export function computeMkv(s: Scores): number {
-  // Non-decreasing in relevance & novelty, non-increasing in redundancy (Req 5.5).
-  // Weighted blend; redundancy enters via its complement to guarantee monotonicity.
+  // Priority combines relevance, novelty and NON-redundancy. Freshness is
+  // intentionally NOT part of MKV: it is a separate advisory signal exposed
+  // through FRESH/OUTDATED tags. Keeping it out avoids penalising evergreen
+  // material just because it is old.
   const mkv = 0.45 * s.relevance + 0.35 * s.novelty + 0.2 * (100 - s.redundancy);
   return clamp100(mkv);
 }
 
 // ---------------------------------------------------------------------------
-// Feedback adjustment — Level 1: deterministic, no LLM (the app "learns from
+// Preference adjustment — Level 1: deterministic, no LLM (the app "learns from
 // you" without any inference cost).
 //
-// The user's 👍/👎 on past documents is aggregated into a signal per DOMAIN and
-// per TOPIC: a net count of (ups − downs) seen for documents of that source
-// domain / topic. A new document's MKV is then nudged by how the user has
-// historically reacted to its domain and topics — down if they keep rejecting
-// similar material, up (more gently) if they keep approving it.
-//
-// Pure and dependency-free so the same code is property-tested and run in the
-// worker. The nudge is BOUNDED and SATURATING so a flood of one-sided feedback
-// cannot swing the score arbitrarily, and it is applied AFTER computeMkv so the
-// underlying relevance/novelty/redundancy/mkv stay the untouched AI verdict.
+// Only EXPLICIT content preferences ("more like this" / "less like this") feed
+// this adjustment. Verdict-accuracy feedback (userFeedback) is a quality signal
+// and must never change ranking: "the verdict was wrong" does not mean "show me
+// less of this topic".
 // ---------------------------------------------------------------------------
 
-/** Aggregated net feedback counts keyed by lowercased domain and topic. */
-export interface FeedbackSignals {
-  /** domain (lowercased) -> net (ups − downs) across the user's documents. */
+/** Aggregated net preference counts keyed by lowercased domain and topic. */
+export interface PreferenceSignals {
+  /** domain (lowercased) -> net (more − less) across the user's documents. */
   byDomain: Map<string, number>;
-  /** topic (lowercased, trimmed) -> net (ups − downs). */
+  /** topic (lowercased, trimmed) -> net (more − less). */
   byTopic: Map<string, number>;
 }
+
+/** @deprecated Use PreferenceSignals. Kept as an alias for API compatibility. */
+export type FeedbackSignals = PreferenceSignals;
 
 // Per-👎 penalty and per-👍 reward (points of MKV), applied to the SATURATING
 // net count. Downs weigh more than ups: a rejection is a stronger "stop showing
@@ -142,9 +141,9 @@ function axisDelta(net: number): number {
  * input MKV is returned unchanged (f(0)=0), so this is a safe no-op for users
  * who never gave feedback. Deterministic and monotonic in the net counts.
  */
-export function applyFeedbackAdjustment(
+export function applyPreferenceAdjustment(
   mkv: number,
-  signals: FeedbackSignals,
+  signals: PreferenceSignals,
   docDomain: string | undefined,
   docTopics: string[]
 ): number {
@@ -168,24 +167,26 @@ export function applyFeedbackAdjustment(
 }
 
 /**
- * Build the aggregated feedback signals from the user's documents. Only
- * documents carrying an explicit `up`/`down` contribute. Pure helper so the
- * worker can feed it the same `byOwner` scan it already performs — no extra
- * reads. `self` (the document being scored) must be excluded by the caller.
+ * Build the aggregated preference signals from the user's documents. Only
+ * documents carrying an explicit `more`/`less` content preference contribute.
+ * Verdict-accuracy feedback (userFeedback) is intentionally ignored. Pure
+ * helper so the worker can feed it the same `byOwner` scan it already performs
+ * — no extra reads. `self` (the document being scored) must be excluded by the
+ * caller.
  */
-export function buildFeedbackSignals(
+export function buildPreferenceSignals(
   docs: Array<{
-    userFeedback?: 'up' | 'down';
+    contentPreference?: 'more' | 'less';
     metadata?: { sourceDomain?: string };
     extraction?: { topics?: string[] };
   }>
-): FeedbackSignals {
+): PreferenceSignals {
   const byDomain = new Map<string, number>();
   const byTopic = new Map<string, number>();
 
   for (const d of docs) {
-    if (d.userFeedback !== 'up' && d.userFeedback !== 'down') continue;
-    const sign = d.userFeedback === 'up' ? 1 : -1;
+    if (d.contentPreference !== 'more' && d.contentPreference !== 'less') continue;
+    const sign = d.contentPreference === 'more' ? 1 : -1;
 
     const domain = d.metadata?.sourceDomain?.trim().toLowerCase();
     if (domain) byDomain.set(domain, (byDomain.get(domain) ?? 0) + sign);
@@ -198,6 +199,55 @@ export function buildFeedbackSignals(
   return { byDomain, byTopic };
 }
 
+// Backwards-compatible aliases. New code should use the preference names.
+export const applyFeedbackAdjustment = applyPreferenceAdjustment;
+export const buildFeedbackSignals = buildPreferenceSignals;
+
+// ---------------------------------------------------------------------------
+// Deterministic scoring glue (shared by the worker fallback and the offline
+// recommendation-quality evaluation).
+// ---------------------------------------------------------------------------
+
+export interface DeterministicScoreInput {
+  extraction?: Extraction;
+  profile: Profile;
+  /** Concepts from documents the user EXPLICITLY marked read/known. */
+  priorConcepts: string[];
+  freshness: number;
+  isDup: boolean;
+  now: Date;
+}
+
+/** Deterministic fallback scorer: profile string-match + explicit prior knowledge. */
+export function computeDeterministicScores(input: DeterministicScoreInput): Scores {
+  const { extraction, profile, priorConcepts, freshness, isDup, now: nowDate } = input;
+
+  const interests = normalizeConcepts([
+    ...profile.highInterests,
+    ...profile.mediumInterests,
+    ...profile.currentlyResearching,
+    ...profile.activeContexts,
+  ]);
+  const known = normalizeConcepts([...profile.alreadyKnown, ...priorConcepts]);
+  const docConcepts = normalizeConcepts(extraction?.concepts ?? []);
+  const docTopics = normalizeConcepts(extraction?.topics ?? []);
+
+  const scoreInput: ScoreInput = {
+    docConcepts,
+    docTopics,
+    interests,
+    known,
+    now: nowDate,
+    isExactPriorDuplicate: isDup,
+  };
+
+  const relevance = computeRelevance(scoreInput);
+  const novelty = computeNovelty(scoreInput);
+  const redundancy = computeRedundancy(scoreInput);
+  const base: Scores = { relevance, novelty, redundancy, freshness, mkv: 0 };
+  return { ...base, mkv: computeMkv(base) };
+}
+
 // ---------------------------------------------------------------------------
 // Recommendation state mapping (Req 6.1; CP-5, CP-9)
 // ---------------------------------------------------------------------------
@@ -206,6 +256,10 @@ export interface StateResult {
   state: RecommendationState;
   tags: RecommendationTag[];
 }
+
+/** Below this relevance a document is skipped even if it is novel: novelty in
+ * a topic the user does not care about is not attention-worthy. */
+export const MIN_RELEVANCE_FOR_ATTENTION = 20;
 
 /** Deterministic; always returns exactly one state (CP-9). */
 export function scoresToRecommendationState(
@@ -226,8 +280,9 @@ export function scoresToRecommendationState(
   // Its high redundancy has already suppressed novelty (CP-8) and thus mkv,
   // so the ordinary thresholds below naturally route it to SKIP. No override needed.
   let state: RecommendationState;
-  if (fullyRedundant || s.mkv < 34) state = 'SKIP';
-  else if (s.mkv < 67) state = 'SKIM';
+  if (fullyRedundant || s.relevance < MIN_RELEVANCE_FOR_ATTENTION || s.mkv < 34) {
+    state = 'SKIP';
+  } else if (s.mkv < 67) state = 'SKIM';
   else state = 'READ';
 
   if (state !== 'READ' && s.relevance >= 70 && s.novelty < 40) tags.push('REFERENCE');

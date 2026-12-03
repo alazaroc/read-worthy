@@ -4,6 +4,8 @@ import type {
   DocStatus,
   RecommendationState,
   RecommendationTag,
+  ContentPreference,
+  KnowledgeSignal,
   Role,
 } from './constants.js';
 
@@ -115,9 +117,11 @@ export interface KnowledgeDocument extends Timestamped {
   explanationUnavailable?: boolean; // Req 6.6
   s3ContentRef?: string; // set when raw content >300KB (Req 4.7)
   archived?: boolean; // user lifecycle: archived documents are hidden by default
-  starred?: boolean; // user marked this to read / keep (★)
+  starred?: boolean; // user favorite (★); API name kept for backwards compatibility
   userLabels?: string[]; // user's own free-form labels for organizing (e.g. "AWS SAA-C03")
-  userFeedback?: 'up' | 'down'; // user's thumbs up/down on the classification (signal only)
+  userFeedback?: 'up' | 'down'; // was the VERDICT accurate? Quality signal only; never tunes ranking
+  contentPreference?: ContentPreference; // explicit "more/less like this" for FUTURE ranking
+  knowledgeSignal?: KnowledgeSignal; // explicit "already read" / "I know this" → feeds MKV
   readingMinutes?: number; // estimated reading time in minutes (from Extraction.wordCount)
   digestSentCount?: number; // how many weekly digest emails listed this doc (anti-repetition)
 }

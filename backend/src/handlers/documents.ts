@@ -299,11 +299,11 @@ async function getDocument(event: APIGatewayProxyEvent): Promise<APIGatewayProxy
 /**
  * PATCH /documents/{documentId} — user lifecycle + feedback.
  *
- * Accepts `{ archived?: boolean, userFeedback?: 'up' | 'down' | null }`. Scoped
- * to the owner (404 when missing or owned by another user — never leak
+ * Accepts `{ archived?, starred?, userFeedback?, contentPreference?, knowledgeSignal?, userLabels? }`.
+ * Scoped to the owner (404 when missing or owned by another user — never leak
  * existence). Does NOT touch the per-owner COUNTS aggregate: archiving hides a
- * document from the default view but it still exists and still counts toward
- * "attention saved"; feedback is a pure signal. Returns the updated document.
+ * document from the default view but it still exists; personal signals do not
+ * change recommendation counters. Returns the updated document.
  */
 async function patchDocument(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
   const auth = await authenticate(event);
@@ -349,6 +349,22 @@ async function patchDocument(event: APIGatewayProxyEvent): Promise<APIGatewayPro
     } else {
       sets.push('userFeedback = :feedback');
       values[':feedback'] = parsed.data.userFeedback;
+    }
+  }
+  if (parsed.data.contentPreference !== undefined) {
+    if (parsed.data.contentPreference === null) {
+      removes.push('contentPreference');
+    } else {
+      sets.push('contentPreference = :preference');
+      values[':preference'] = parsed.data.contentPreference;
+    }
+  }
+  if (parsed.data.knowledgeSignal !== undefined) {
+    if (parsed.data.knowledgeSignal === null) {
+      removes.push('knowledgeSignal');
+    } else {
+      sets.push('knowledgeSignal = :knowledge');
+      values[':knowledge'] = parsed.data.knowledgeSignal;
     }
   }
   if (parsed.data.userLabels !== undefined) {

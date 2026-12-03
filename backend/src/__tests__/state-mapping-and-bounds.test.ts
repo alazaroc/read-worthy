@@ -22,7 +22,7 @@ const NOW = new Date('2024-01-01T00:00:00Z');
 // Build a Scores object with an explicit mkv and (optionally) redundancy so we
 // can land precisely on the mapping boundaries.
 function scoresWith(mkv: number, redundancy = 0): Scores {
-  return { relevance: 0, novelty: 0, redundancy, freshness: 50, mkv };
+  return { relevance: 50, novelty: 0, redundancy, freshness: 50, mkv };
 }
 
 function stateFor(mkv: number, redundancy = 0) {
@@ -58,6 +58,14 @@ describe('scoresToRecommendationState — mkv thresholds (Req 6.1)', () => {
   it('mkv 0 maps to SKIP and mkv 100 maps to READ', () => {
     expect(stateFor(0)).toBe('SKIP');
     expect(stateFor(100)).toBe('READ');
+  });
+
+  it('low relevance maps to SKIP even when novelty would produce SKIM', () => {
+    const result = scoresToRecommendationState(
+      { relevance: 10, novelty: 100, redundancy: 0, freshness: 50, mkv: 55 },
+      { isExactPriorDuplicate: false, now: NOW }
+    );
+    expect(result.state).toBe('SKIP');
   });
 });
 

@@ -8,6 +8,7 @@
     "build": "tsc",
     "dev": "tsc --watch",
     "test": "jest --runInBand --passWithNoTests",
+    "eval:recommendations": "npm run build --prefix ../shared && npm run build && node dist/evaluation/run-recommendation-quality.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit"

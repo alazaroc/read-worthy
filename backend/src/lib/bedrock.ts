@@ -197,6 +197,8 @@ export type BedrockScoreResponse = z.infer<typeof bedrockScoreResponseSchema>;
 export interface ScoreRequest {
   extraction: Extraction;
   profile: Profile;
+  /** Concepts from documents the user explicitly marked read/known. */
+  knownConcepts?: string[];
 }
 
 // Human-readable names for the forced-output languages. 'auto' is handled
@@ -285,7 +287,7 @@ const SCORING_INSTRUCTIONS = [
   '',
   'relevance = how much this document matters to THIS user given their background, interests, active research and projects.',
   'novelty = how much genuinely NEW capability/insight it brings relative to what the user already knows.',
-  'redundancy = how much the document merely repeats things the user already knows or has clearly seen.',
+  'redundancy = how much the document merely repeats things the user already knows or has explicitly marked as read/known.',
   '',
   'The user strongly prefers signal over volume. It is acceptable and often correct to score a document low and conclude it contains nothing sufficiently new or relevant.',
   "'Already known' means do not re-explain fundamentals; a known topic can still score high only if it brings a genuinely new capability/pattern/limitation/benchmark/architectural implication, otherwise deprioritize introductory coverage.",
@@ -305,6 +307,11 @@ const SCORING_INSTRUCTIONS = [
  */
 export async function bedrockScore(req: ScoreRequest): Promise<BedrockScoreResponse> {
   const profileText = buildProfileText(req.profile) || '(The user has not described a profile.)';
+  const knownConcepts = (req.knownConcepts ?? []).filter(Boolean).slice(0, 200);
+  const knownBlock =
+    knownConcepts.length > 0
+      ? `\n\nACQUIRED KNOWLEDGE (concepts from documents the user EXPLICITLY marked as already read or known; treat these as prior knowledge, not as a recommendation history):\n${knownConcepts.join('; ')}`
+      : '';
   const docBlock = JSON.stringify({
     topics: req.extraction.topics,
     concepts: req.extraction.concepts,
@@ -312,7 +319,7 @@ export async function bedrockScore(req: ScoreRequest): Promise<BedrockScoreRespo
     difficulty: req.extraction.difficulty,
     summary: req.extraction.summary,
   });
-  const basePrompt = `${SCORING_INSTRUCTIONS}\n${languageInstruction(req.profile)}\n\nUSER PROFILE:\n${profileText}\n\nDOCUMENT:\n${docBlock}`;
+  const basePrompt = `${SCORING_INSTRUCTIONS}\n${languageInstruction(req.profile)}\n\nUSER PROFILE:\n${profileText}${knownBlock}\n\nDOCUMENT:\n${docBlock}`;
   const maxAttempts = 2; // 1 initial + 1 retry (token-cost control)
   let lastError: unknown;
 

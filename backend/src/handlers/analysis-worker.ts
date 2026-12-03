@@ -3,23 +3,19 @@ import { GetCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import {
   TABLE_NAMES,
-  applyFeedbackAdjustment,
-  buildFeedbackSignals,
+  applyPreferenceAdjustment,
+  buildPreferenceSignals,
+  computeDeterministicScores,
   computeFreshness,
   computeMkv,
-  computeNovelty,
-  computeRedundancy,
-  computeRelevance,
-  normalizeConcepts,
   scoresToRecommendationState,
   type DocMetadata,
   type Extraction,
-  type FeedbackSignals,
   type KnowledgeDocument,
+  type PreferenceSignals,
   type Profile,
   type RecommendationState,
   type RecommendationTag,
-  type ScoreInput,
   type Scores,
 } from '@app/shared';
 import { ddb } from '../lib/dynamo.js';
@@ -35,8 +31,8 @@ import { now } from '../lib/ids.js';
  *
  * This is the ONLY component that invokes Bedrock and S3. Scoring is HYBRID:
  * Bedrock semantically scores relevance/novelty/redundancy against the profile
- * (PRIMARY), while freshness, the MKV calculation and the feedback adjustment
- * stay deterministic. The pure, property-tested `@app/shared` scoring core runs
+ * (PRIMARY), while freshness, the MKV calculation and the explicit-preference
+ * adjustment stay deterministic. The pure, property-tested `@app/shared` scoring core runs
  * here as the FALLBACK when LLM scoring fails or the document is degraded.
  *
  * Resilience (Req 3.6, 3.7, NFR-5): the function uses partial batch failure
@@ -136,7 +132,7 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
   await moveCounters(msg.batchId, 'pending', 'processing');
 
   try {
-    // 2. Load the owning document, the owner's profile, and prior concepts.
+    // 2. Load the owning document, the owner's profile, and explicit prior knowledge.
     const doc = await getDocument(msg.documentId);
     if (!doc || doc.ownerId !== msg.ownerId) {
       throw new Error(`Document ${msg.documentId} not found or not owned by ${msg.ownerId}`);
@@ -146,7 +142,7 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
     const {
       priorConcepts,
       isExactDuplicate: isDup,
-      feedbackSignals,
+      preferenceSignals,
     } = await getPriorContext(msg.ownerId, doc.canonicalUrl, msg.documentId);
 
     // 3. Retrieve + extract readable content (15s bounded fetch inside).
@@ -236,7 +232,11 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
     if (extraction) {
       try {
         // PRIMARY: semantic LLM scoring against the full rich profile.
-        const llm = await bedrockScore({ extraction, profile: effectiveProfile });
+        const llm = await bedrockScore({
+          extraction,
+          profile: effectiveProfile,
+          knownConcepts: priorConcepts,
+        });
         const base: Scores = {
           relevance: llm.relevance,
           novelty: llm.novelty,
@@ -256,7 +256,7 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
             reason: scoringFallbackReason,
           })
         );
-        scores = deterministicScores({
+        scores = computeDeterministicScores({
           extraction,
           profile: effectiveProfile,
           priorConcepts,
@@ -267,7 +267,7 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
       }
     } else {
       // Degraded (no extraction): deterministic metadata-only scoring (Req 4.5).
-      scores = deterministicScores({
+      scores = computeDeterministicScores({
         extraction,
         profile: effectiveProfile,
         priorConcepts,
@@ -277,21 +277,19 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
       });
     }
 
-    // 5b. Deterministic feedback adjustment (Level 1, no LLM): nudge the MKV by
-    // the user's historical 👍/👎 on this document's domain and topics. A no-op
-    // for users who never gave feedback (f(0)=0). Applied here so relevance/
-    // novelty/redundancy stay the untouched AI verdict and only MKV (the
-    // priority) reflects "what this user actually keeps/rejects".
-    const adjustedMkv = applyFeedbackAdjustment(
+    // 5b. Deterministic preference adjustment (Level 1, no LLM): nudge MKV by the
+    // user's EXPLICIT "more/less like this" signals on domain and topics. A
+    // verdict-accuracy rating (userFeedback) is intentionally NOT used here.
+    const adjustedMkv = applyPreferenceAdjustment(
       scores.mkv,
-      feedbackSignals,
+      preferenceSignals,
       got.metadata.sourceDomain,
       extraction?.topics ?? []
     );
     if (adjustedMkv !== scores.mkv) {
       console.log(
         JSON.stringify({
-          stage: 'feedback-adjust',
+          stage: 'preference-adjust',
           documentId: msg.documentId,
           baseMkv: scores.mkv,
           adjustedMkv,
@@ -388,52 +386,9 @@ async function processDocument(msg: AnalysisMessage): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Scoring glue (reuses the pure @app/shared core as the FALLBACK path)
+// Scoring glue: the deterministic fallback lives in @app/shared so the worker
+// and the offline recommendation-quality evaluation run the exact same code.
 // ---------------------------------------------------------------------------
-
-interface DeterministicScoreInput {
-  extraction?: Extraction;
-  profile: Profile;
-  priorConcepts: string[];
-  freshness: number;
-  isDup: boolean;
-  now: Date;
-}
-
-/**
- * Deterministic FALLBACK scorer: the original string-match relevance/novelty/
- * redundancy from `@app/shared`, reused verbatim when LLM scoring fails or the
- * document is degraded (no extraction). Freshness is passed in (already
- * computed) so both paths share one freshness value; MKV is recomputed here.
- */
-function deterministicScores(input: DeterministicScoreInput): Scores {
-  const { extraction, profile, priorConcepts, freshness, isDup, now: nowDate } = input;
-
-  const interests = normalizeConcepts([
-    ...profile.highInterests,
-    ...profile.mediumInterests,
-    ...profile.currentlyResearching,
-    ...profile.activeContexts,
-  ]);
-  const known = normalizeConcepts([...profile.alreadyKnown, ...priorConcepts]);
-  const docConcepts = normalizeConcepts(extraction?.concepts ?? []);
-  const docTopics = normalizeConcepts(extraction?.topics ?? []);
-
-  const scoreInput: ScoreInput = {
-    docConcepts,
-    docTopics,
-    interests,
-    known,
-    now: nowDate,
-    isExactPriorDuplicate: isDup,
-  };
-
-  const relevance = computeRelevance(scoreInput);
-  const novelty = computeNovelty(scoreInput);
-  const redundancy = computeRedundancy(scoreInput);
-  const base: Scores = { relevance, novelty, redundancy, freshness, mkv: 0 };
-  return { ...base, mkv: computeMkv(base) };
-}
 
 /**
  * Resolve the EFFECTIVE profile for scoring. "Bring your own": when the stored
@@ -537,9 +492,9 @@ async function getProfile(ownerId: string): Promise<Profile> {
 
 interface PriorContext {
   /**
-   * Union of the concepts of the owner's OTHER completed documents (excluding
-   * this one). Feeds the user's "known" set so novelty/redundancy reflect what
-   * prior reading already covered.
+   * Concepts from documents the user EXPLICITLY marked as read/known. Imported,
+   * archived, favorited or recommended documents do NOT contribute: only an
+   * explicit knowledge signal means "the user already knows this".
    */
   priorConcepts: string[];
   /**
@@ -550,22 +505,17 @@ interface PriorContext {
    */
   isExactDuplicate: boolean;
   /**
-   * Aggregated 👍/👎 feedback the user gave on OTHER documents, keyed by domain
-   * and topic. Feeds the deterministic MKV feedback adjustment ("learn from
-   * you" without any LLM). Built in the SAME scan — no extra reads.
+   * Aggregated EXPLICIT content preferences ("more/less like this") keyed by
+   * domain and topic. Verdict-accuracy feedback is intentionally excluded.
    */
-  feedbackSignals: FeedbackSignals;
+  preferenceSignals: PreferenceSignals;
 }
 
 /**
  * Single paginated scan of the owner's documents via the `byOwner` GSI that, in
- * one pass, (a) accumulates the concepts of OTHER completed documents and
- * (b) detects whether any OTHER completed document shares `canonicalUrl`.
- *
- * This replaces two independent full scans of the same index (one for prior
- * concepts, one for the duplicate check): both needed the identical query, so
- * folding them halves the per-document read cost on the `byOwner` GSI (NFR-1.3,
- * NFR-1.4). The current document is always excluded from both signals.
+ * one pass, (a) accumulates concepts from explicit read/known signals,
+ * (b) detects an exact canonical URL duplicate and (c) builds the explicit
+ * preference signals. The current document is always excluded.
  */
 async function getPriorContext(
   ownerId: string,
@@ -574,9 +524,9 @@ async function getPriorContext(
 ): Promise<PriorContext> {
   const concepts = new Set<string>();
   let isExactDuplicate = false;
-  // Feedback is drawn from ALL the user's documents that carry a 👍/👎, not just
-  // completed ones, so we accumulate the raw items and build signals at the end.
-  const feedbackDocs: KnowledgeDocument[] = [];
+  // Only explicit content preferences feed ranking. Verdict-accuracy feedback
+  // (userFeedback) is deliberately ignored here.
+  const preferenceDocs: KnowledgeDocument[] = [];
   let exclusiveStartKey: Record<string, unknown> | undefined;
 
   do {
@@ -591,10 +541,23 @@ async function getPriorContext(
     );
 
     for (const item of (r.Items ?? []) as KnowledgeDocument[]) {
-      if (item.documentId === documentId) continue;
-      if (item.userFeedback === 'up' || item.userFeedback === 'down') feedbackDocs.push(item);
+      if (item.documentId === documentId) {
+        // Self-exclusion avoids an import influencing its own score, but an
+        // EXPLICIT knowledge signal on this very document must count: if the
+        // user says "I know this", re-analysis should reflect that knowledge.
+        if (item.knowledgeSignal === 'read' || item.knowledgeSignal === 'known') {
+          for (const c of item.extraction?.concepts ?? []) concepts.add(c);
+        }
+        continue;
+      }
+      if (item.contentPreference === 'more' || item.contentPreference === 'less') {
+        preferenceDocs.push(item);
+      }
       if (item.status !== 'completed') continue;
-      for (const c of item.extraction?.concepts ?? []) concepts.add(c);
+      // ONLY explicit acquired knowledge feeds the known-concept set.
+      if (item.knowledgeSignal === 'read' || item.knowledgeSignal === 'known') {
+        for (const c of item.extraction?.concepts ?? []) concepts.add(c);
+      }
       if (item.canonicalUrl === canonicalUrl) isExactDuplicate = true;
     }
 
@@ -604,7 +567,7 @@ async function getPriorContext(
   return {
     priorConcepts: [...concepts],
     isExactDuplicate,
-    feedbackSignals: buildFeedbackSignals(feedbackDocs),
+    preferenceSignals: buildPreferenceSignals(preferenceDocs),
   };
 }
 

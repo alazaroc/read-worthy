@@ -288,12 +288,106 @@ describe('worker — explanation placeholder with scores still persisted (Req 6.
 
   it('keeps the real explanation when it is long enough', async () => {
     okRetrieve();
+    // Keep the document in READ so the dedicated explanation path is exercised;
+    // short reasoning forces the worker to call bedrockExplain.
+    bedrockScore.mockResolvedValue({
+      relevance: 80,
+      novelty: 70,
+      redundancy: 10,
+      reasoning: 'short',
+    });
 
     await runOne();
 
     const doc = store.documents.get(DOC)!;
     expect(doc.explanation).toBe(LONG_EXPLANATION);
     expect(doc.explanationUnavailable).toBe(false);
+  });
+});
+
+// --- Explicit acquired knowledge ------------------------------------------
+describe('worker — only explicit knowledge feeds novelty', () => {
+  it('uses concepts from a document marked known, not merely imported', async () => {
+    retrieveReadable.mockResolvedValue({
+      text: 'readable content',
+      metadata: { sourceDomain: 'example.com' },
+      degraded: false,
+    });
+    bedrockScore.mockRejectedValue(new Error('force deterministic fallback'));
+    store.profiles.set(OWNER, { ...emptyProfile(OWNER), highInterests: ['topic'] });
+    store.documents.set('prior-known', {
+      ...makeDocument('prior-known', OWNER, BATCH, 'https://example.com/prior'),
+      status: 'completed',
+      knowledgeSignal: 'known',
+      extraction: {
+        topics: ['topic'],
+        concepts: ['concept'],
+        claims: [],
+        difficulty: 'INTERMEDIATE',
+        summary: 'prior',
+      },
+    });
+
+    await runOne();
+
+    const doc = store.documents.get(DOC)!;
+    expect(doc.scores?.novelty).toBe(0);
+    expect(doc.scores?.redundancy).toBe(100);
+    expect(doc.recommendationState).toBe('SKIP');
+  });
+
+  it('does not treat an imported-only prior document as known', async () => {
+    retrieveReadable.mockResolvedValue({
+      text: 'readable content',
+      metadata: { sourceDomain: 'example.com' },
+      degraded: false,
+    });
+    bedrockScore.mockRejectedValue(new Error('force deterministic fallback'));
+    store.profiles.set(OWNER, { ...emptyProfile(OWNER), highInterests: ['topic'] });
+    store.documents.set('prior-imported', {
+      ...makeDocument('prior-imported', OWNER, BATCH, 'https://example.com/prior'),
+      status: 'completed',
+      extraction: {
+        topics: ['topic'],
+        concepts: ['concept'],
+        claims: [],
+        difficulty: 'INTERMEDIATE',
+        summary: 'prior',
+      },
+    });
+
+    await runOne();
+
+    const doc = store.documents.get(DOC)!;
+    expect(doc.scores?.novelty).toBe(100);
+    expect(doc.recommendationState).toBe('READ');
+  });
+
+  it("counts the document's own explicit knowledge signal on re-analysis", async () => {
+    retrieveReadable.mockResolvedValue({
+      text: 'readable content',
+      metadata: { sourceDomain: 'example.com' },
+      degraded: false,
+    });
+    bedrockScore.mockRejectedValue(new Error('force deterministic fallback'));
+    store.profiles.set(OWNER, { ...emptyProfile(OWNER), highInterests: ['topic'] });
+    store.documents.set(DOC, {
+      ...store.documents.get(DOC)!,
+      knowledgeSignal: 'known',
+      extraction: {
+        topics: ['topic'],
+        concepts: ['concept'],
+        claims: [],
+        difficulty: 'INTERMEDIATE',
+        summary: 'current',
+      },
+    });
+
+    await runOne();
+
+    const doc = store.documents.get(DOC)!;
+    expect(doc.scores?.novelty).toBe(0);
+    expect(doc.recommendationState).toBe('SKIP');
   });
 });
 
