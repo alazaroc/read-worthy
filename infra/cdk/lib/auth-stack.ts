@@ -84,11 +84,7 @@ export class AuthStack extends cdk.Stack {
       new iam.Policy(this, 'PreSignUpLinkPolicy', {
         statements: [
           new iam.PolicyStatement({
-            actions: [
-              'cognito-idp:ListUsers',
-              'cognito-idp:AdminLinkProviderForUser',
-              'cognito-idp:AdminUpdateUserAttributes',
-            ],
+            actions: ['cognito-idp:ListUsers', 'cognito-idp:AdminLinkProviderForUser'],
             resources: [this.userPool.userPoolArn],
           }),
         ],
@@ -156,8 +152,10 @@ export class AuthStack extends cdk.Stack {
       readAttributes: new cognito.ClientAttributes()
         .withStandardAttributes({ email: true, emailVerified: true, profilePicture: true })
         .withCustomAttributes('role'),
+      // Cognito only stores a Google-mapped attribute if the client can write
+      // it; without `profilePicture` here the photo is silently dropped.
       writeAttributes: new cognito.ClientAttributes()
-        .withStandardAttributes({ email: true })
+        .withStandardAttributes({ email: true, profilePicture: true })
         .withCustomAttributes('role'),
     });
 

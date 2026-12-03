@@ -32,34 +32,24 @@ const commandNames = () => send.mock.calls.map(([cmd]) => cmd.constructor.name);
 beforeEach(() => send.mockReset());
 
 describe('pre-signup Google linking', () => {
-  it('copies the Google picture onto the existing native user when linking', async () => {
+  it('links the Google identity to the existing native user of the same email', async () => {
     send.mockImplementation(async (cmd) =>
       cmd.constructor.name === 'ListUsersCommand' ? { Users: [{ Username: NATIVE_USERNAME }] } : {}
     );
 
-    await run(googleEvent({ email: 'a@b.com', picture: PICTURE }));
-
-    expect(commandNames()).toEqual([
-      'ListUsersCommand',
-      'AdminLinkProviderForUserCommand',
-      'AdminUpdateUserAttributesCommand',
-    ]);
-    const update = send.mock.calls[2][0].input;
-    expect(update.Username).toBe(NATIVE_USERNAME);
-    expect(update.UserAttributes).toEqual([{ Name: 'picture', Value: PICTURE }]);
-  });
-
-  it('links without updating attributes when Google sent no picture', async () => {
-    send.mockImplementation(async (cmd) =>
-      cmd.constructor.name === 'ListUsersCommand' ? { Users: [{ Username: NATIVE_USERNAME }] } : {}
-    );
-
-    await run(googleEvent({ email: 'a@b.com' }));
+    const result = await run(googleEvent({ email: 'a@b.com', picture: PICTURE }));
 
     expect(commandNames()).toEqual(['ListUsersCommand', 'AdminLinkProviderForUserCommand']);
+    const link = send.mock.calls[1][0].input;
+    expect(link.DestinationUser).toEqual({
+      ProviderName: 'Cognito',
+      ProviderAttributeValue: NATIVE_USERNAME,
+    });
+    expect(link.SourceUser.ProviderAttributeValue).toBe('114265682866954774095');
+    expect(result.response.autoConfirmUser).toBe(true);
   });
 
-  it('does not link or update anything for a brand-new Google user', async () => {
+  it('does not link anything for a brand-new Google user', async () => {
     send.mockResolvedValue({ Users: [] });
 
     const result = await run(googleEvent({ email: 'new@b.com', picture: PICTURE }));
