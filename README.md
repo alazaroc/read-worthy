@@ -30,27 +30,28 @@ Most apps judge a link on its own merits. This one judges it against **you**. Yo
 
 Each analyzed link comes back with:
 
-- a verdict — **Worth it**, **Maybe**, or **Skip**;
-- a **Marginal Knowledge Value** score (0–100), from relevance, novelty, redundancy, and freshness;
-- a short written **reason** — never an opaque score.
+- a verdict — **Read**, **Skim**, or **Skip**;
+- a **Priority** score (0–100), from relevance, novelty and non-redundancy;
+- a short written **reason** — never an opaque score;
+- separate personal signals: **Favorite**, **More/Less like this**, and **Already read / I know this**.
 
 ## How it works
 
 1. **Describe what you know** — interests, what you're researching, what you already master.
 2. **Paste your links** — up to 500 at once; they're analyzed in the background, nothing blocks.
-3. **Read only what counts** — your library, newest and most valuable first, with _attention saved_ as the headline metric.
+3. **Read only what counts** — start with one clear recommendation, then stop. The library shows how many links do not need a full read; it does not pretend to know how much time you actually saved.
 
-Keep the best recommendations in your To Read list, get optional weekly/monthly digests, and use feedback to continuously tune the ranking.
+Keep the best recommendations in **Favorites**, get optional weekly/monthly digests, and use explicit preferences to tune future ranking. Marking something as **Already read** or **I know this** is the only signal that adds its concepts to your acquired knowledge.
 
 ## See it
 
 ▶️ **[Watch the 3-minute demo](https://youtu.be/w5zU5v465N4)** — profile, import, library, browser extension, and an agent driving it over MCP.
 
-![The library: links scored and sorted most valuable first, each with a verdict, a reason, and an MKV score](docs/images/screenshot-library.png)
+![The library: links scored and sorted most valuable first, each with a verdict, a reason, and a Priority score](docs/images/screenshot-library.png)
 
 ## Built on AWS, fully serverless
 
-Hybrid by design: Bedrock semantically scores relevance, novelty and redundancy against your profile, while freshness, the final MKV calculation and feedback adjustments stay pure, reproducible code. A deterministic scorer is kept as a fallback, so a Bedrock failure degrades gracefully instead of breaking. No idle cost when nobody's using it.
+Hybrid by design: Bedrock semantically scores relevance, novelty and redundancy against your profile, while freshness, the final Priority (MKV) calculation and explicit-preference adjustments stay pure, reproducible code. Priority combines relevance, novelty and non-redundancy; freshness is a separate advisory signal. A deterministic scorer is kept as a fallback, so a Bedrock failure degrades gracefully instead of breaking. No idle cost when nobody's using it.
 
 ![Read Worthy AWS architecture](docs/assets/architecture.webp)
 
@@ -75,6 +76,16 @@ Optional: set the `FEEDBACK_API_URL` GitHub variable (build-time `VITE_FEEDBACK_
 ## What Read Worthy is not
 
 It optimizes for **attention saved**, not content stored — so it deliberately leaves things out. It is **not** a bookmark manager, **not** a read-it-later app, **not** an RSS reader, and **not** a general knowledge base. Every decision answers one question: _what deserves this user's attention, and why?_ Changes that turn it into one of those are out of scope.
+
+## Recommendation quality
+
+Unit tests prove the code paths; a separate golden set measures whether the verdicts are useful. It runs offline in CI against the deterministic scorer. To evaluate the configured Bedrock model against the same cases:
+
+```bash
+npm run eval:recommendations -w backend
+```
+
+This calls Bedrock (AWS credentials and `BEDROCK_MODEL_ID` required) and prints per-case agreement with the expected Read/Skim/Skip verdict.
 
 ---
 
