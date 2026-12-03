@@ -12,6 +12,8 @@ import SettingsPage from './pages/app/SettingsPage';
 import NotificationsPage from './pages/app/NotificationsPage';
 import AddContentPage from './pages/app/AddContentPage';
 import LibraryPage from './pages/app/LibraryPage';
+import FocusPage from './pages/app/FocusPage';
+import FavoritesPage from './pages/app/FavoritesPage';
 import ToReadPage from './pages/app/ToReadPage';
 import DocumentDetailPage from './pages/app/DocumentDetailPage';
 
@@ -35,9 +37,10 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<LibraryPage />} />
+            <Route index element={<FocusPage />} />
             <Route path="add" element={<AddContentPage />} />
             <Route path="library" element={<LibraryPage />} />
+            <Route path="favorites" element={<FavoritesPage />} />
             <Route path="to-read" element={<ToReadPage />} />
             <Route path="library/:documentId" element={<DocumentDetailPage />} />
             <Route path="profile" element={<ProfilePage />} />

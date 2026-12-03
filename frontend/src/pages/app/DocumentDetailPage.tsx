@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ArchiveRestore,
+  BookOpen,
+  MinusCircle,
+  PlusCircle,
   Share2,
   Sparkles,
   Star,
@@ -19,7 +22,13 @@ import type {
   RecommendationTag,
   Scores,
 } from '@app/shared';
-import { MAX_USER_LABELS_PER_DOC, MAX_USER_LABEL_LENGTH } from '@app/shared';
+import {
+  FAVORITE_LABEL,
+  MAX_USER_LABELS_PER_DOC,
+  MAX_USER_LABEL_LENGTH,
+  KNOWLEDGE_SIGNAL_LABEL,
+  recommendationLabel,
+} from '@app/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 
@@ -48,11 +57,11 @@ const SCORE_FIELDS: { key: keyof Scores; label: string; hint: string }[] = [
   { key: 'relevance', label: 'Relevance', hint: 'How relevant to you' },
   { key: 'novelty', label: 'Novelty', hint: 'How much is new to you' },
   { key: 'redundancy', label: 'Redundancy', hint: 'Overlap with what you know' },
-  { key: 'freshness', label: 'Freshness', hint: 'How recent the content is' },
+  { key: 'freshness', label: 'Freshness', hint: 'Recency signal; does not change Priority' },
   {
     key: 'mkv',
     label: 'Priority',
-    hint: 'Overall priority for you — how much it is worth your attention',
+    hint: 'Overall priority from relevance, novelty and non-redundancy (freshness is separate)',
   },
 ];
 
@@ -60,7 +69,18 @@ export default function DocumentDetailPage() {
   // Route is /app/library/:documentId (registered in App.tsx by the routing agent).
   const { documentId } = useParams<{ documentId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const requestedFrom = (location.state as { from?: unknown } | null)?.from;
+  const backTo =
+    typeof requestedFrom === 'string' && requestedFrom.startsWith('/app')
+      ? requestedFrom
+      : '/app/library';
+  const backLabel = backTo.startsWith('/app/favorites')
+    ? '← Back to favorites'
+    : backTo === '/app'
+      ? '← Back to For you'
+      : '← Back to library';
   // Reading the session keeps the shared api client authenticated (Req 8.12);
   // the client attaches the token and handles retry/backoff on its own.
   useAuth();
@@ -77,6 +97,7 @@ export default function DocumentDetailPage() {
   // clear visual acknowledgement (the feedback is a learning signal applied to
   // FUTURE analyses, so nothing changes on this doc's score right now).
   const [feedbackNote, setFeedbackNote] = useState('');
+  const [preferenceNote, setPreferenceNote] = useState('');
 
   const load = async () => {
     if (!documentId) {
@@ -187,7 +208,7 @@ export default function DocumentDetailPage() {
         archived: !doc.archived,
       });
       if (wasArchiving) {
-        navigate('/app/library');
+        navigate(backTo);
         return;
       }
       setDoc(updated);
@@ -198,7 +219,7 @@ export default function DocumentDetailPage() {
     }
   };
 
-  // Toggle starred ("to read / keep") via PATCH; does not change counts.
+  // Toggle favorite (the API field remains `starred`) via PATCH.
   const handleToggleStar = async () => {
     if (!documentId || !doc || lifecycleBusy) return;
     setLifecycleBusy(true);
@@ -209,7 +230,7 @@ export default function DocumentDetailPage() {
       });
       setDoc(updated);
     } catch (err) {
-      setError((err as Error).message || 'Failed to update the document.');
+      setError((err as Error).message || 'Failed to update the favorite.');
     } finally {
       setLifecycleBusy(false);
     }
@@ -239,7 +260,7 @@ export default function DocumentDetailPage() {
     setError('');
     try {
       await api.delete(`/documents/${documentId}`);
-      navigate('/app/library');
+      navigate(backTo);
     } catch (err) {
       setError((err as Error).message || 'Failed to delete the document.');
       setLifecycleBusy(false);
@@ -253,7 +274,9 @@ export default function DocumentDetailPage() {
   const [shareNote, setShareNote] = useState('');
   const handleShare = async () => {
     if (!doc) return;
-    const verdict = doc.degraded ? "Couldn't analyze" : (doc.recommendationState ?? '');
+    const verdict = doc.degraded
+      ? "Couldn't analyze"
+      : recommendationLabel(doc.recommendationState);
     const why =
       !doc.explanationUnavailable && doc.explanation ? `\n\n${doc.explanation.trim()}` : '';
     const link = doc.canonicalUrl || doc.rawUrl || '';
@@ -295,9 +318,7 @@ export default function DocumentDetailPage() {
       setFeedbackNote(
         next === null
           ? 'Feedback cleared.'
-          : next === 'up'
-            ? 'Thanks — I’ll prioritise more like this in future analyses.'
-            : 'Got it — I’ll show you less like this in future analyses.'
+          : 'Thanks — this helps us measure verdict quality. It does not change your ranking.'
       );
     } catch (err) {
       setError((err as Error).message || 'Failed to save your feedback.');
@@ -307,6 +328,49 @@ export default function DocumentDetailPage() {
   };
 
   const title = doc?.metadata?.title?.trim() || doc?.canonicalUrl || doc?.rawUrl || 'Document';
+
+  // Explicit content preference: tunes FUTURE ranking. Separate from
+  // verdict-accuracy feedback and from acquired knowledge.
+  const handlePreference = async (value: 'more' | 'less') => {
+    if (!documentId || !doc || feedbackBusy) return;
+    const next = doc.contentPreference === value ? null : value;
+    setFeedbackBusy(true);
+    try {
+      const updated = await api.patch<KnowledgeDocument>(`/documents/${documentId}`, {
+        contentPreference: next,
+      });
+      setDoc(updated);
+      setPreferenceNote(
+        next === null
+          ? 'Preference cleared.'
+          : next === 'more'
+            ? 'Got it — future recommendations will lean toward this topic.'
+            : 'Got it — future recommendations will lean away from this topic.'
+      );
+    } catch (err) {
+      setError((err as Error).message || 'Failed to save your preference.');
+    } finally {
+      setFeedbackBusy(false);
+    }
+  };
+
+  // Explicit acquired knowledge: the ONLY signal that feeds prior concepts for
+  // novelty/redundancy. Clicking the active option clears it.
+  const handleKnowledge = async (value: 'read' | 'known') => {
+    if (!documentId || !doc || feedbackBusy) return;
+    const next = doc.knowledgeSignal === value ? null : value;
+    setFeedbackBusy(true);
+    try {
+      const updated = await api.patch<KnowledgeDocument>(`/documents/${documentId}`, {
+        knowledgeSignal: next,
+      });
+      setDoc(updated);
+    } catch (err) {
+      setError((err as Error).message || 'Failed to save your knowledge signal.');
+    } finally {
+      setFeedbackBusy(false);
+    }
+  };
 
   // #7: mobile "swipe back" gesture. A horizontal swipe that starts near the
   // LEFT edge and moves RIGHT is the universal "go back" gesture (iOS Safari and
@@ -333,18 +397,15 @@ export default function DocumentDetailPage() {
     const dy = t.clientY - touchStartY.current;
     // Mostly-horizontal, rightward, and long enough to be deliberate.
     if (dx > 90 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      navigate('/app/library');
+      navigate(backTo);
     }
   };
 
   return (
     <div className="space-y-6" onTouchStart={onPageTouchStart} onTouchEnd={onPageTouchEnd}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Link
-          to="/app/library"
-          className="text-sm font-medium text-indigo-600 hover:text-indigo-700"
-        >
-          ← Back to library
+        <Link to={backTo} className="text-sm font-medium text-indigo-600 hover:text-indigo-700">
+          {backLabel}
         </Link>
         {doc && (
           <div className="flex flex-wrap items-center gap-2">
@@ -353,7 +414,7 @@ export default function DocumentDetailPage() {
               onClick={() => void handleToggleStar()}
               disabled={lifecycleBusy}
               aria-pressed={doc.starred}
-              title={doc.starred ? 'Remove from “to read”' : 'Mark as “to read”'}
+              title={doc.starred ? 'Remove from favorites' : 'Add to favorites'}
               className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
                 doc.starred
                   ? 'border-amber-300 bg-amber-50 text-amber-700'
@@ -361,7 +422,7 @@ export default function DocumentDetailPage() {
               }`}
             >
               <Star className={`h-4 w-4 ${doc.starred ? 'fill-amber-500 text-amber-500' : ''}`} />{' '}
-              To read
+              {doc.starred ? 'Favorited' : FAVORITE_LABEL}
             </button>
             <button
               type="button"
@@ -445,8 +506,8 @@ export default function DocumentDetailPage() {
             >
               Retry
             </button>
-            <Link to="/app/library" className="text-sm font-medium text-indigo-600 hover:underline">
-              Back to library
+            <Link to={backTo} className="text-sm font-medium text-indigo-600 hover:underline">
+              {backLabel}
             </Link>
           </div>
         </div>
@@ -506,7 +567,7 @@ export default function DocumentDetailPage() {
                       STATE_STYLES[doc.recommendationState]
                     }`}
                   >
-                    {doc.recommendationState}
+                    {recommendationLabel(doc.recommendationState)}
                   </span>
                 )
               )}
@@ -560,47 +621,116 @@ export default function DocumentDetailPage() {
             )}
           </section>
 
-          {/* Feedback (Level 1 — collect signal only). Lets the user mark
-              whether the classification was accurate. */}
-          <section className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-5 py-3">
-            <span className="text-sm font-medium text-gray-700">
-              Was this classification helpful?
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void handleFeedback('up')}
-                disabled={feedbackBusy}
-                aria-pressed={doc.userFeedback === 'up'}
-                title="Yes, this was accurate"
-                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
-                  doc.userFeedback === 'up'
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                    : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <ThumbsUp className="h-4 w-4" /> Yes
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleFeedback('down')}
-                disabled={feedbackBusy}
-                aria-pressed={doc.userFeedback === 'down'}
-                title="No, this was off"
-                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
-                  doc.userFeedback === 'down'
-                    ? 'border-rose-300 bg-rose-50 text-rose-700'
-                    : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
-                }`}
-              >
-                <ThumbsDown className="h-4 w-4" /> No
-              </button>
+          {/* Three independent personal signals: verdict quality, content preference
+              and acquired knowledge. Keeping them separate is what makes the
+              MKV explainable and prevents one signal from corrupting another. */}
+          <section className="space-y-5 rounded-lg border border-gray-200 bg-white p-5">
+            <div className="space-y-2">
+              <h2 className="text-sm font-semibold text-gray-900">Was this verdict accurate?</h2>
+              <p className="text-xs text-gray-500">
+                Quality feedback only. It never changes your future ranking.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleFeedback('up')}
+                  disabled={feedbackBusy}
+                  aria-pressed={doc.userFeedback === 'up'}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
+                    doc.userFeedback === 'up'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <ThumbsUp className="h-4 w-4" /> Yes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFeedback('down')}
+                  disabled={feedbackBusy}
+                  aria-pressed={doc.userFeedback === 'down'}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
+                    doc.userFeedback === 'down'
+                      ? 'border-rose-300 bg-rose-50 text-rose-700'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <ThumbsDown className="h-4 w-4" /> No
+                </button>
+                {feedbackNote && (
+                  <span className="text-xs font-medium text-emerald-600" role="status">
+                    {feedbackNote}
+                  </span>
+                )}
+              </div>
             </div>
-            {feedbackNote && (
-              <span className="text-xs font-medium text-emerald-600" role="status">
-                {feedbackNote}
-              </span>
-            )}
+
+            <div className="space-y-2 border-t border-gray-100 pt-4">
+              <h2 className="text-sm font-semibold text-gray-900">Tune future recommendations</h2>
+              <p className="text-xs text-gray-500">
+                An explicit preference for more or less of this topic. This is what adjusts future
+                priority.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handlePreference('more')}
+                  disabled={feedbackBusy}
+                  aria-pressed={doc.contentPreference === 'more'}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
+                    doc.contentPreference === 'more'
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <PlusCircle className="h-4 w-4" /> More like this
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePreference('less')}
+                  disabled={feedbackBusy}
+                  aria-pressed={doc.contentPreference === 'less'}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
+                    doc.contentPreference === 'less'
+                      ? 'border-rose-300 bg-rose-50 text-rose-700'
+                      : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                  }`}
+                >
+                  <MinusCircle className="h-4 w-4" /> Less like this
+                </button>
+                {preferenceNote && (
+                  <span className="text-xs font-medium text-emerald-600" role="status">
+                    {preferenceNote}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-gray-100 pt-4">
+              <h2 className="text-sm font-semibold text-gray-900">Your knowledge</h2>
+              <p className="text-xs text-gray-500">
+                Only these explicit signals teach the MKV that you already know the concepts. A
+                favorite, an import or an archive does not.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['read', 'known'] as const).map((signal) => (
+                  <button
+                    key={signal}
+                    type="button"
+                    onClick={() => void handleKnowledge(signal)}
+                    disabled={feedbackBusy}
+                    aria-pressed={doc.knowledgeSignal === signal}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition disabled:opacity-60 ${
+                      doc.knowledgeSignal === signal
+                        ? 'border-sky-300 bg-sky-50 text-sky-700'
+                        : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                    }`}
+                  >
+                    <BookOpen className="h-4 w-4" /> {KNOWLEDGE_SIGNAL_LABEL[signal]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </section>
           {doc.extraction && (
             <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-5">
@@ -687,7 +817,7 @@ function HeaderMkvBadge({ value }: { value: number }) {
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-semibold ring-1 ${tone}`}
-      title="Priority (0–100) — how much this document is worth your attention right now, given what you already know."
+      title="Priority (0–100) — combines relevance, novelty and non-redundancy. Freshness is a separate signal."
     >
       <span className="text-[0.65rem] font-bold uppercase tracking-wide opacity-70">Priority</span>
       {value}

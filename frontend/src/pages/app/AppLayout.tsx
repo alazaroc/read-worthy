@@ -9,8 +9,9 @@ import {
   ChevronDown,
   Bell,
   Star,
+  Sparkles,
 } from 'lucide-react';
-import type { Profile } from '@app/shared';
+import { FAVORITES_LABEL, type Profile } from '@app/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import PageLoader from '../../components/ui/PageLoader';
@@ -18,12 +19,14 @@ import Footer from '../../components/Footer';
 import VerifyEmailBanner from '../../components/VerifyEmailBanner';
 import PullToRefresh from '../../components/ui/PullToRefresh';
 
-// Primary nav = the two everyday actions. Settings is onboarding-first but
-// rarely revisited, so it lives in the user dropdown (see below), not here.
+// Primary nav: the everyday decision surface first, then the full library,
+// personal favorites and the import action. `end` keeps /app from matching
+// every child route.
 const NAV_ITEMS = [
-  { to: '/app/library', label: 'Library', icon: Library },
-  { to: '/app/to-read', label: 'To read', icon: Star },
-  { to: '/app/add', label: 'Add content', icon: PlusCircle },
+  { to: '/app', label: 'For you', icon: Sparkles, end: true },
+  { to: '/app/library', label: 'Library', icon: Library, end: false },
+  { to: '/app/favorites', label: FAVORITES_LABEL, icon: Star, end: false },
+  { to: '/app/add', label: 'Add content', icon: PlusCircle, end: false },
 ];
 
 // Per-user hint that onboarding is done, so a returning user is not blocked by a
@@ -139,7 +142,7 @@ export default function AppLayout() {
   const locked = notConfigured; // hide nav links while onboarding
 
   return (
-    <div className="flex min-h-dvh flex-col bg-gray-50">
+    <div className="flex min-h-dvh flex-col bg-gray-50 pb-16 md:pb-0">
       <header className="app-header sticky top-0 z-30 border-b border-gray-200 bg-white">
         <div className="app-shell-width flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -149,14 +152,13 @@ export default function AppLayout() {
               <span className="sm:hidden">Read Worthy</span>
             </Link>
             {!locked && (
-              // Desktop: full nav. On mobile the two actions live elsewhere —
-              // Library is the home (tap the logo) and Add content is the +
-              // button on the right — so there is no hamburger drawer to open.
-              <nav className="hidden gap-1 text-sm sm:flex">
-                {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+              // Desktop: full nav. Mobile uses the bottom tab bar below.
+              <nav className="hidden gap-1 text-sm md:flex">
+                {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
                   <NavLink
                     key={to}
                     to={to}
+                    end={end}
                     className={({ isActive }) =>
                       `inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
                         isActive
@@ -173,23 +175,6 @@ export default function AppLayout() {
             )}
           </div>
           <div className="flex items-center gap-2">
-            {/* Mobile-only: Add content as a primary action button (replaces the
-                hamburger drawer — with Library as the home, it was the only
-                thing the drawer did). Hidden on desktop where the nav shows it. */}
-            {!locked && (
-              <NavLink
-                to="/app/add"
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:hidden ${
-                    isActive
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                  }`
-                }
-              >
-                <PlusCircle className="h-4 w-4" /> Add
-              </NavLink>
-            )}
             <div className="relative flex items-center text-sm" ref={userMenuRef}>
               <button
                 type="button"
@@ -213,7 +198,7 @@ export default function AppLayout() {
                     <UserCircle className="h-5 w-5" />
                   )}
                 </span>
-                <span className="hidden max-w-[12rem] truncate sm:inline">{user?.email}</span>
+                <span className="hidden max-w-[12rem] truncate lg:inline">{user?.email}</span>
                 <ChevronDown
                   className={`h-4 w-4 transition-transform ${userMenuOpen ? 'rotate-180' : ''}`}
                 />
@@ -292,6 +277,31 @@ export default function AppLayout() {
       </main>
 
       <Footer />
+
+      {!locked && (
+        <nav
+          aria-label="Primary"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+        >
+          <div className="grid grid-cols-4">
+            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                className={({ isActive }) =>
+                  `flex flex-col items-center gap-0.5 px-1 py-2 text-[0.65rem] font-medium ${
+                    isActive ? 'text-indigo-700' : 'text-gray-500'
+                  }`
+                }
+              >
+                <Icon className="h-5 w-5" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

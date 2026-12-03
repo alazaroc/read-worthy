@@ -1,8 +1,6 @@
-import LibraryPage from './LibraryPage';
+import { Navigate } from 'react-router-dom';
 
-// Dedicated "To read" view: the user's starred picks, their own reading queue.
-// It reuses the whole Library (same rows, actions, filters) in to-read mode,
-// which starts filtered to starred documents.
+// Legacy URL kept as a permanent redirect: "To read" is now Favorites.
 export default function ToReadPage() {
-  return <LibraryPage mode="to-read" />;
+  return <Navigate to="/app/favorites" replace />;
 }

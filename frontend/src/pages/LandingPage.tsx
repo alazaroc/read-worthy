@@ -91,7 +91,7 @@ export default function LandingPage() {
         <section className="mx-auto max-w-4xl px-4 pb-16">
           <img
             src="/screenshot-library.png"
-            alt="Read Worthy library: your links scored and sorted most valuable first, each with a Worth it / Maybe / Skip verdict, a short reason and an MKV score, plus the attention-saved metric."
+            alt="Read Worthy library: your links scored and sorted most valuable first, each with a verdict, a short reason and a Priority score, plus an honest no-full-read summary."
             className="w-full rounded-2xl border border-gray-200 shadow-xl shadow-indigo-100/50"
             loading="lazy"
           />
@@ -122,7 +122,7 @@ export default function LandingPage() {
               n={3}
               icon={<Sparkles className="h-5 w-5 text-indigo-600" />}
               title="Read only what counts"
-              body="Each link comes back as Worth it, Maybe, or Skip — with a written reason and a score, newest and most valuable first."
+              body="Each link comes back as Read, Skim, or Skip — with a written reason and a priority score, newest and most valuable first."
             />
           </div>
         </section>
@@ -179,7 +179,7 @@ export default function LandingPage() {
             />
             <Feature
               icon={<Gauge className="h-6 w-6 text-indigo-600" />}
-              title="Worth it, maybe, or skip"
+              title="Read, skim, or skip"
               body="One clear verdict per link with a short reason, so you decide in seconds instead of hoarding tabs."
             />
             <Feature
@@ -230,15 +230,15 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* The metric that matters: attention saved, not content stored. */}
+        {/* The outcome: a clear triage, not another backlog to manage. */}
         <section className="bg-indigo-600">
           <div className="mx-auto max-w-3xl px-4 py-14 text-center text-white">
             <h2 className="text-2xl font-semibold sm:text-3xl">
-              It measures attention saved, not content stored.
+              See what you can skip, not another backlog to manage.
             </h2>
             <p className="mx-auto mt-3 max-w-xl text-indigo-100">
-              Not a bookmark manager. Not a read-it-later app. The one question it answers: what
-              deserves your attention right now — and why.
+              Every link gets a Read, Skim or Skip verdict and a written reason. Favorites are
+              yours; acquired knowledge is explicit; nothing pretends to know what you read.
             </p>
             <Link
               to="/signup"

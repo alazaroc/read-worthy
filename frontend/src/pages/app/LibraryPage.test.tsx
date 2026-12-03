@@ -73,8 +73,8 @@ describe('LibraryPage', () => {
     // No per-state filter tabs / document list are rendered in the empty state.
     expect(screen.queryByRole('button', { name: /^All/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
-    // The attention-saved summary (part of the populated view) is absent.
-    expect(screen.queryByText('Attention saved')).not.toBeInTheDocument();
+    // The no-full-read summary (part of the populated view) is absent.
+    expect(screen.queryByText(/don't need a full read/i)).not.toBeInTheDocument();
   });
 
   // Req 8.7: a loading indicator is shown while the request is pending.
@@ -118,5 +118,17 @@ describe('LibraryPage', () => {
     expect(await screen.findByText('First Doc')).toBeInTheDocument();
     expect(mockGet).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Server unavailable')).not.toBeInTheDocument();
+  });
+
+  it('uses the Read verdict and an honest no-full-read summary', async () => {
+    mockGet.mockResolvedValueOnce(populatedLibrary);
+
+    renderPage();
+
+    expect(await screen.findByText('First Doc')).toBeInTheDocument();
+    expect(screen.getAllByText('Read').length).toBeGreaterThan(0);
+    expect(screen.getByText(/don't need a full read/i)).toBeInTheDocument();
+    expect(screen.queryByText('Worth it')).not.toBeInTheDocument();
+    expect(screen.queryByText('Maybe')).not.toBeInTheDocument();
   });
 });

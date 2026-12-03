@@ -284,7 +284,7 @@ export default function AddContentPage() {
   const progressPct = total > 0 ? Math.round((done / total) * 100) : 0;
 
   // This-batch stats, derived from the fetched documents: how the verdicts
-  // split (Worth it / Maybe / Skip), how many couldn't be analyzed, and the
+  // split (Read / Skim / Skip), how many couldn't be analyzed, and the
   // total estimated reading time across the batch. Shown as a quick summary
   // above the per-article list so the batch has a "shape" at a glance.
   const batchStats = useMemo(() => {
@@ -645,7 +645,7 @@ function AnalyzingCard({
 }
 
 // STATE 3 — a batch finished: a success summary with the "shape" of the batch
-// (verdict split + reading time + attention saved) plus the ranked results.
+// (verdict split + reading time + no-full-read count) plus the ranked results.
 function FinishedCard({
   completed,
   failed,
@@ -661,9 +661,9 @@ function FinishedCard({
   batchDocs: KnowledgeDocument[] | null;
   batchId?: string;
 }) {
-  // "Attention saved" = links the app judged not fully worth reading (SKIM+SKIP),
-  // the product's headline metric. Fall back to failed-only when stats are late.
-  const saved = batchStats ? batchStats.byState.SKIM + batchStats.byState.SKIP : 0;
+  // "No full read needed" = SKIM + SKIP. This is a triage outcome, not a claim
+  // about time actually saved (we do not know what the user reads).
+  const noFullRead = batchStats ? batchStats.byState.SKIM + batchStats.byState.SKIP : 0;
   const analyzedLabel = completed > 0 ? completed : total;
 
   return (
@@ -706,10 +706,10 @@ function FinishedCard({
           </div>
         )}
 
-        {saved > 0 && (
+        {noFullRead > 0 && (
           <p className="mt-3 text-sm text-emerald-800">
-            We saved you from {saved} link{saved === 1 ? '' : 's'} that weren’t fully worth it. Here
-            are the top picks from this batch.
+            {noFullRead} link{noFullRead === 1 ? '' : 's'} in this batch{' '}
+            {noFullRead === 1 ? 'does' : 'do'} not need a full read. Here are the top picks.
           </p>
         )}
       </div>
