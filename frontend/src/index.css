@@ -17,10 +17,14 @@
   }
 }
 
+/* `clip` instead of `hidden`: `overflow-x: hidden` turns html, body and #root into
+   separate scroll containers, and with `overscroll-behavior` below a wheel/touch
+   scroll stopped at body and never reached the page (scrollTo still worked).
+   `clip` cuts horizontal overflow without creating a scroll container. */
 html,
 body,
 #root {
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100%;
 }
 
@@ -30,6 +34,12 @@ body,
 
 html {
   text-size-adjust: 100%;
+
+  /* Sin rebote nativo del documento en iOS: al tirar para refrescar la cabecera se queda
+     quieta y solo se desplaza el contenido (igual que en playingpadel). Solo en html (el
+     viewport): en body cortaba la propagación del scroll y la página no se movía con
+     rueda ni dedo. */
+  overscroll-behavior-y: none;
 }
 
 /* Scrollable modal panel with iOS-proof scroll hints: iOS hides scrollbars, so
@@ -104,11 +114,4 @@ html {
   .safe-pb {
     padding-bottom: env(safe-area-inset-bottom);
   }
-}
-
-/* Sin rebote nativo del documento en iOS: al tirar para refrescar la cabecera se queda quieta
-   y solo se desplaza el contenido (igual que en playingpadel). */
-html,
-body {
-  overscroll-behavior-y: none;
 }
