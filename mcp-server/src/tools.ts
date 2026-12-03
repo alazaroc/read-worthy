@@ -13,6 +13,12 @@ import type { DocumentPatch, KizApiClient, KnowledgeDocument } from './api.js';
 
 export const RECOMMENDATION_STATES = ['READ', 'SKIM', 'SKIP'] as const;
 
+const RECOMMENDATION_LABEL: Record<(typeof RECOMMENDATION_STATES)[number], string> = {
+  READ: 'Read',
+  SKIM: 'Skim',
+  SKIP: 'Skip',
+};
+
 // ── Input schemas (also the source of truth for the tool contract) ───────────
 
 export const submitUrlsInput = {
@@ -45,7 +51,26 @@ export const organizeDocumentInput = {
     .boolean()
     .optional()
     .describe('true archives (hidden from the library, reversible), false unarchives.'),
-  starred: z.boolean().optional().describe('true marks it "to read", false removes the mark.'),
+  favorite: z
+    .boolean()
+    .optional()
+    .describe('true adds to Favorites, false removes it. Preferred over `starred`.'),
+  starred: z
+    .boolean()
+    .optional()
+    .describe('Deprecated alias for `favorite`; kept for backwards compatibility.'),
+  contentPreference: z
+    .enum(['more', 'less'])
+    .nullable()
+    .optional()
+    .describe('Explicit ranking preference for future recommendations; null clears it.'),
+  knowledgeSignal: z
+    .enum(['read', 'known'])
+    .nullable()
+    .optional()
+    .describe(
+      'Explicit acquired knowledge: "read" = already read, "known" = I know this. Feeds MKV novelty; null clears it.'
+    ),
   addLabels: z.array(label).max(10).optional().describe('Labels to add; existing ones are kept.'),
   removeLabels: z.array(label).max(10).optional().describe('Labels to remove.'),
 } as const;
@@ -62,10 +87,13 @@ export const organizeDocumentSchema = z
   .refine(
     (v) =>
       v.archived !== undefined ||
+      v.favorite !== undefined ||
       v.starred !== undefined ||
+      v.contentPreference !== undefined ||
+      v.knowledgeSignal !== undefined ||
       (v.addLabels?.length ?? 0) > 0 ||
       (v.removeLabels?.length ?? 0) > 0,
-    { message: 'Nothing to change: pass archived, starred, addLabels or removeLabels' }
+    { message: 'Nothing to change: pass a field to update' }
   );
 
 /** A text-only MCP tool result. */
@@ -86,6 +114,7 @@ function summarizeDocument(doc: KnowledgeDocument): Record<string, unknown> {
   return {
     documentId: doc.documentId,
     state: doc.recommendationState ?? null,
+    priority: doc.scores?.mkv ?? null,
     mkv: doc.scores?.mkv ?? null,
     title,
     url: doc.canonicalUrl ?? doc.rawUrl,
@@ -93,8 +122,12 @@ function summarizeDocument(doc: KnowledgeDocument): Record<string, unknown> {
     summary: doc.extraction?.summary ?? null,
     topics: doc.extraction?.topics ?? [],
     starred: Boolean(doc.starred),
+    favorite: Boolean(doc.starred),
     archived: Boolean(doc.archived),
     labels: doc.userLabels ?? [],
+    contentPreference: doc.contentPreference ?? null,
+    knowledgeSignal: doc.knowledgeSignal ?? null,
+    verdictAccuracy: doc.userFeedback ?? null,
     readingMinutes: doc.readingMinutes ?? null,
     addedAt: doc.createdAt ?? null,
   };
@@ -142,6 +175,7 @@ export async function handleExplainDocument(
   return text({
     documentId: doc.documentId,
     state: doc.recommendationState ?? null,
+    verdict: doc.recommendationState ? RECOMMENDATION_LABEL[doc.recommendationState] : null,
     scores: doc.scores ?? null,
     explanation: doc.explanationUnavailable
       ? 'Explanation unavailable for this document.'
@@ -173,7 +207,10 @@ export async function handleOrganizeDocument(
 ): Promise<ToolResult> {
   const patch: DocumentPatch = {};
   if (args.archived !== undefined) patch.archived = args.archived;
-  if (args.starred !== undefined) patch.starred = args.starred;
+  if (args.favorite !== undefined) patch.starred = args.favorite;
+  else if (args.starred !== undefined) patch.starred = args.starred;
+  if (args.contentPreference !== undefined) patch.contentPreference = args.contentPreference;
+  if (args.knowledgeSignal !== undefined) patch.knowledgeSignal = args.knowledgeSignal;
   if (args.addLabels?.length || args.removeLabels?.length) {
     const current = await client.getDocument(args.documentId);
     patch.userLabels = mergeLabels(current.userLabels ?? [], args.addLabels, args.removeLabels);
@@ -200,10 +237,10 @@ export const TOOL_DEFINITIONS = [
     title: 'List Read Worthy recommendations',
     description:
       'List one page (up to 100) of documents with their recommendation state ' +
-      '(READ/SKIM/SKIP), MKV score, title/url, a short summary of what the article is about, ' +
-      'topics, starred/archived flags, labels and when it was added. Archived documents are ' +
-      'left out unless includeArchived is true. When nextCursor is not null, call again with ' +
-      'it to get the rest. Maps to GET /documents.',
+      '(READ/SKIM/SKIP, shown as Read/Skim/Skip), Priority score, title/url, a short summary, ' +
+      'topics, favorite/archived flags, knowledge signal, content preference and labels. ' +
+      'Archived documents are left out unless includeArchived is true. When nextCursor is not ' +
+      'null, call again with it to get the rest. Maps to GET /documents.',
     inputSchema: listRecommendationsInput,
     schema: listRecommendationsSchema,
     handler: handleListRecommendations,
@@ -220,13 +257,15 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: 'organize_document',
-    title: 'Archive, star or label a Read Worthy document',
+    title: 'Archive, favorite or label a Read Worthy document',
     description:
-      'Change how one document is organized: archive or unarchive it (reversible, it never ' +
-      'deletes), mark or unmark it "to read" (starred), and add or remove the user\'s own ' +
-      'labels. Before archiving several documents, show the user the list and get their ' +
-      'confirmation: a SKIP verdict alone is not a reason to archive. Maps to ' +
-      'PATCH /documents/{documentId}. Returns the updated document.',
+      'Change how one document is organized: archive or unarchive it (reversible, never ' +
+      'deletes), add/remove it from Favorites, set an explicit content preference ' +
+      '(more/less like this) or acquired-knowledge signal (read/known), and add or remove ' +
+      'labels. Verdict-accuracy feedback is separate and is not a ranking signal. Before ' +
+      'archiving several documents, show the user the list and get their confirmation: a ' +
+      'SKIP verdict alone is not a reason to archive. Maps to PATCH /documents/{documentId}. ' +
+      'Returns the updated document.',
     inputSchema: organizeDocumentInput,
     schema: organizeDocumentSchema,
     handler: handleOrganizeDocument,

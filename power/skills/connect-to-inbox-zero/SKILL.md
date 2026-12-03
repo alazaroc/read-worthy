@@ -80,11 +80,17 @@ unavailable, say so plainly rather than inventing a rationale.
 ## Step 5: Organize and clean up
 
 Call **`organize_document`** to archive or unarchive a document (reversible, it
-never deletes), star it ("to read"), or add/remove the user's labels:
+never deletes), add/remove it from Favorites, set an explicit content preference
+or acquired-knowledge signal, or add/remove the user's labels:
 
 ```json
-{ "documentId": "<documentId>", "archived": true }
+{ "documentId": "<documentId>", "favorite": true }
 ```
+
+Use `contentPreference: "more" | "less"` only when the user explicitly asks for
+more/less like this. Use `knowledgeSignal: "read" | "known"` only when the user
+says they already read it or know the topic. Never infer either from an import,
+a favorite or an archive.
 
 Before archiving more than one document, show the user the list and wait for
 their confirmation. A `SKIP` verdict comes from the profile filters and the user

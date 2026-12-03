@@ -37,6 +37,9 @@ export interface KnowledgeDocument {
   archived?: boolean;
   starred?: boolean;
   userLabels?: string[];
+  userFeedback?: 'up' | 'down';
+  contentPreference?: 'more' | 'less';
+  knowledgeSignal?: 'read' | 'known';
   readingMinutes?: number;
   createdAt?: string;
   [key: string]: unknown;
@@ -47,6 +50,9 @@ export interface DocumentPatch {
   archived?: boolean;
   starred?: boolean;
   userLabels?: string[];
+  userFeedback?: 'up' | 'down' | null;
+  contentPreference?: 'more' | 'less' | null;
+  knowledgeSignal?: 'read' | 'known' | null;
 }
 
 export interface ImportResult {

@@ -63,6 +63,30 @@ test('archiving sends only the archived flag and does not read the document firs
   assert.equal(JSON.parse(res.content[0].text).archived, true);
 });
 
+test('favorite, preference and knowledge signals map to their API fields', async () => {
+  const { client, calls } = sequence({
+    ...DOC,
+    starred: true,
+    contentPreference: 'less',
+    knowledgeSignal: 'known',
+  });
+  const res = await handleOrganizeDocument(client, {
+    documentId: 'd1',
+    favorite: true,
+    contentPreference: 'less',
+    knowledgeSignal: 'known',
+  });
+  assert.deepEqual(calls[0].body, {
+    starred: true,
+    contentPreference: 'less',
+    knowledgeSignal: 'known',
+  });
+  const parsed = JSON.parse(res.content[0].text);
+  assert.equal(parsed.favorite, true);
+  assert.equal(parsed.contentPreference, 'less');
+  assert.equal(parsed.knowledgeSignal, 'known');
+});
+
 test('labels are merged with the current set instead of replacing it', async () => {
   const { client, calls } = sequence(DOC, { ...DOC, userLabels: ['aws', 'SAA'] });
   await handleOrganizeDocument(client, {

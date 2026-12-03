@@ -12,12 +12,12 @@ maps to one endpoint.
 
 ## Four tools
 
-| Tool                   | What it does                                                     | Endpoint                  |
-| ---------------------- | ---------------------------------------------------------------- | ------------------------- |
-| `submit_urls`          | Send 1–500 URLs to the inbox for async analysis                  | `POST /imports`           |
-| `list_recommendations` | List analyzed docs with state (READ/SKIM/SKIP), MKV score, title | `GET /documents[?state=]` |
-| `explain_document`     | Fetch one doc's full LLM explanation, scores, and state          | `GET /documents/{id}`     |
-| `organize_document`    | Archive/unarchive, star, add or remove labels (never deletes)    | `PATCH /documents/{id}`   |
+| Tool                   | What it does                                                    | Endpoint                  |
+| ---------------------- | --------------------------------------------------------------- | ------------------------- |
+| `submit_urls`          | Send 1–500 URLs to the inbox for async analysis                 | `POST /imports`           |
+| `list_recommendations` | List analyzed docs with state (Read/Skim/Skip), Priority, title | `GET /documents[?state=]` |
+| `explain_document`     | Fetch one doc's full LLM explanation, scores, and state         | `GET /documents/{id}`     |
+| `organize_document`    | Archive/unarchive, star, add or remove labels (never deletes)   | `PATCH /documents/{id}`   |
 
 Google accounts (no app password): `node mcp-server/dist/login.js --from-browser`.
 

@@ -249,19 +249,29 @@ and the state.
 
 ### `organize_document` → `PATCH /documents/{documentId}`
 
-Archive or unarchive a document (reversible, never deletes), star or unstar it
-("to read"), and add or remove the user's own labels. Labels are merged with the
-current set, so adding one never drops the others. The tool description tells
-the agent to show the list and get confirmation before archiving several
-documents, and that a `SKIP` verdict alone is not a reason to archive.
+Archive or unarchive a document (reversible, never deletes), add/remove it from
+Favorites, set an explicit content preference (`more`/`less`) or acquired-knowledge
+signal (`read`/`known`), and add or remove the user's own labels. Labels are merged
+with the current set, so adding one never drops the others. Verdict-accuracy
+feedback is separate and is not a ranking signal. The tool description tells the
+agent to show the list and get confirmation before archiving several documents,
+and that a `SKIP` verdict alone is not a reason to archive.
 
 - **Input**
 
   ```json
-  { "documentId": "d1", "archived": true, "addLabels": ["AWS SAA"], "removeLabels": ["later"] }
+  {
+    "documentId": "d1",
+    "favorite": true,
+    "contentPreference": "more",
+    "knowledgeSignal": "known",
+    "addLabels": ["AWS SAA"],
+    "removeLabels": ["later"]
+  }
   ```
 
-  At least one of `archived`, `starred`, `addLabels`, `removeLabels`.
+  At least one of `archived`, `favorite`, `starred` (deprecated alias),
+  `contentPreference`, `knowledgeSignal`, `addLabels`, `removeLabels`.
 
 - **Output** — the updated document in the `list_recommendations` shape.
 
