@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from './sha256.js';
 
 // Tracking/query parameters that carry no addressing meaning and should be
 // stripped so the same logical document canonicalizes identically regardless
@@ -55,11 +55,6 @@ export function canonicalizeUrl(raw: string): string {
   if (u.pathname.length > 1 && u.pathname.endsWith('/')) u.pathname = u.pathname.slice(0, -1);
 
   return u.toString();
-}
-
-/** sha256 hex digest of the given string. */
-function sha256Hex(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
 }
 
 /**

@@ -1,4 +1,5 @@
-import { canonicalizeUrl, deriveDocumentId } from '@app/shared';
+import { createHash } from 'node:crypto';
+import { canonicalizeUrl, deriveDocumentId, sha256Hex } from '@app/shared';
 
 /**
  * Golden / edge unit tests for URL canonicalization (shared/src/url.ts).
@@ -91,6 +92,21 @@ describe('deriveDocumentId', () => {
     const id = deriveDocumentId('owner-1', 'https://example.com/a');
     expect(id).toMatch(/^[0-9a-f]{64}$/);
     expect(deriveDocumentId('owner-1', 'https://example.com/a')).toBe(id);
+  });
+
+  it('matches Node crypto byte-for-byte, including unicode and empty input', () => {
+    const cases = [
+      '',
+      'abc',
+      'owner-1#https://example.com/a',
+      'áéíóú ñ',
+      '🚀🔐 read-worthy',
+      'a'.repeat(1000),
+    ];
+    for (const value of cases) {
+      const expected = createHash('sha256').update(value, 'utf8').digest('hex');
+      expect(sha256Hex(value)).toBe(expected);
+    }
   });
 
   it('collides for the same owner + canonical URL across tracking-only differences', () => {
