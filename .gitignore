@@ -33,3 +33,6 @@ personal-data/
 __pycache__/
 *.pyc
 .kiro/settings/cli.json
+
+# Lock vacio que genera Kiro Crew
+.kiro/settings/.kirocrew-cli-settings.lock
