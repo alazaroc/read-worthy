@@ -13,6 +13,12 @@ on:
     # No paths-ignore: main requires Lint, Tests and Build, so docs-only PRs must run them.
     branches: [main, develop]
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to deploy (test is manual only)"
+        type: choice
+        options: [test, prod]
+        default: test
 
 permissions:
   id-token: write
@@ -23,7 +29,7 @@ env:
   CI: true
 
 concurrency:
-  group: pipeline-${{ github.ref }}
+  group: pipeline-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -106,52 +112,50 @@ jobs:
           CDK_DEFAULT_REGION: "eu-west-1"
 
   # ─────────────────────────────────────────────────────────────
-  # CD · Deploy to TEST (non-main branches, push only)
+  # CD · Deploy to TEST (manual only: workflow_dispatch, environment=test)
   # ─────────────────────────────────────────────────────────────
-  # DISABLED — the test environment is retired for now (prod-only).
-  # Re-enable by uncommenting this whole job if a test environment is reintroduced.
-  # deploy-test:
-  #   name: Deploy (test)
-  #   runs-on: ubuntu-latest
-  #   needs: [build]
-  #   # Skipped (not failed) until AWS_ROLE_FOR_GITHUB_DEPLOYMENTS is configured, so the
-  #   # untouched template repo stays green. Set the variable to enable deploys.
-  #   if: github.ref != 'refs/heads/main' && github.event_name == 'push' && vars.AWS_ROLE_FOR_GITHUB_DEPLOYMENTS != ''
-  #   environment:
-  #     name: test
-  #   env:
-  #     AWS_ROLE: ${{ vars.AWS_ROLE_FOR_GITHUB_DEPLOYMENTS }}
-  #   steps:
-  #     - uses: actions/checkout@v7
-  #     - name: Validate required variables
-  #       run: |
-  #         set -e
-  #         if [[ -z "${AWS_ROLE}" ]]; then
-  #           echo "Missing required variable: AWS_ROLE (vars.AWS_ROLE_FOR_GITHUB_DEPLOYMENTS)"
-  #           exit 1
-  #         fi
-  #         echo "Environment OK."
-  #     - name: Setup Node.js
-  #       uses: actions/setup-node@v7
-  #       with:
-  #         node-version: "26"
-  #         cache: "npm"
-  #     - name: Install dependencies
-  #       run: npm ci
-  #     - name: Configure AWS credentials (OIDC)
-  #       uses: aws-actions/configure-aws-credentials@v6
-  #       with:
-  #         role-to-assume: ${{ env.AWS_ROLE }}
-  #         aws-region: ${{ env.AWS_REGION }}
-  #     - name: Cache deployment hashes
-  #       uses: actions/cache@v6
-  #       with:
-  #         path: .deploy-hashes/
-  #         key: deploy-test-${{ github.sha }}
-  #         restore-keys: |
-  #           deploy-test-
-  #     - name: Deploy to TEST environment
-  #       run: ENV=test bash scripts/deploy.sh all
+  deploy-test:
+    name: Deploy (test)
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.event_name == 'workflow_dispatch' && inputs.environment == 'test'
+    environment:
+      name: test
+    env:
+      AWS_ROLE: ${{ vars.AWS_ROLE_FOR_GITHUB_DEPLOYMENTS }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate required variables
+        run: |
+          set -e
+          if [[ -z "${AWS_ROLE}" ]]; then
+            echo "Missing required variable: AWS_ROLE (vars.AWS_ROLE_FOR_GITHUB_DEPLOYMENTS)"
+            exit 1
+          fi
+          echo "Environment OK."
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm ci
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ env.AWS_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Cache deployment hashes
+        uses: actions/cache@v6
+        with:
+          path: .deploy-hashes/
+          key: deploy-test-${{ github.sha }}
+          restore-keys: |
+            deploy-test-
+      - name: Deploy to TEST environment
+        run: ENV=test bash scripts/deploy.sh all
+        env:
+          FEEDBACK_API_URL: ${{ vars.FEEDBACK_API_URL }}
 
   # ─────────────────────────────────────────────────────────────
   # CD · Deploy to PROD (main only)
@@ -160,8 +164,7 @@ jobs:
     name: Deploy (prod)
     runs-on: ubuntu-latest
     needs: [build]
-    # Skipped (not failed) until AWS_ROLE_FOR_GITHUB_DEPLOYMENTS is configured.
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.environment == 'prod' && github.ref == 'refs/heads/main')
     environment:
       name: prod
     env:
