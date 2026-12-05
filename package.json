@@ -61,7 +61,11 @@
       "eslint --fix --config backend/eslint.config.js",
       "prettier --write"
     ],
-    "*.{js,jsx,json,md,css}": [
+    "*.{js,jsx,json,md}": [
+      "prettier --write"
+    ],
+    "*.css": [
+      "stylelint --fix --ignore-path .prettierignore",
       "prettier --write"
     ],
     "infra/**/*.ts": [
