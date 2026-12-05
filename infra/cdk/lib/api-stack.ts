@@ -159,7 +159,7 @@ export class ApiStack extends cdk.Stack {
         architecture: lambda.Architecture.ARM_64,
         tracing: lambda.Tracing.ACTIVE,
         environment: { ...commonEnv, ...extraEnv },
-        // Node 22 already ships AWS SDK v3 → don't bundle it (smaller bundle, faster cold start).
+        // Node 26 already ships AWS SDK v3 → don't bundle it (smaller bundle, faster cold start).
         bundling: { externalModules: ['@aws-sdk/*'], minify: true },
         timeout: cdk.Duration.seconds(10),
         memorySize: 256,
@@ -287,7 +287,7 @@ export class ApiStack extends cdk.Stack {
       runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       tracing: lambda.Tracing.ACTIVE,
-      // Node 22 already ships AWS SDK v3 → don't bundle it (same as `fn`).
+      // Node 26 already ships AWS SDK v3 → don't bundle it (same as `fn`).
       bundling: { externalModules: ['@aws-sdk/*'], minify: true },
       timeout: cdk.Duration.seconds(120), // Req 3.9 per-document budget
       memorySize: 1024,

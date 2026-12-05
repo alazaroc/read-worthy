@@ -13,7 +13,7 @@ Convenciones ganadas con dolor. Mantén cada slice con `make build` + `make vali
 
 ## Runtime & módulos
 
-- Node 22, ARM64, ESM. Imports `.ts` locales usan extensión `.js` (`../lib/dynamo.js`). AWS SDK v3; Zod en límites externos.
+- Node 26, ARM64, ESM. Imports `.ts` locales usan extensión `.js` (`../lib/dynamo.js`). AWS SDK v3; Zod en límites externos.
 
 ## Placement (invariante clave)
 

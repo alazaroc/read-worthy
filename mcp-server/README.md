@@ -7,7 +7,7 @@ maps to one endpoint.
 
 - **Transport:** `stdio`
 - **SDK:** [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk)
-- **Runtime:** TypeScript, Node 22 ESM
+- **Runtime:** TypeScript, Node 26 ESM
 - **Entry:** `dist/index.js` (built from `src/index.ts`)
 
 ## Four tools

@@ -3,7 +3,7 @@
 ## Build system
 
 - **npm workspaces** monorepo. Workspaces (root `package.json`): `shared`, `frontend`, `backend`, `infra/cdk`, `mcp-server`. `browser-extension` se empaqueta aparte (no es workspace).
-- **Node.js >= 22** (Lambdas run on Node 22, ARM64).
+- **Node.js >= 26** (Lambdas run on Node 26, ARM64).
 - **TypeScript 5.4** everywhere, ESM modules (`"type": "module"`). Shared `tsconfig.base.json`.
 - A unified **Makefile** wraps the npm scripts and `scripts/` helpers. Prefer `make` targets for common flows.
 

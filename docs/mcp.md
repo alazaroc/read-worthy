@@ -7,7 +7,7 @@ classification locally; every tool call maps to one API endpoint.
 
 - Transport: `stdio`
 - SDK: [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk)
-- Language: TypeScript, Node 22 ESM
+- Language: TypeScript, Node 26 ESM
 - Entry: `mcp-server/dist/index.js` (built from `mcp-server/src/index.ts`)
 
 ## Connect it step by step

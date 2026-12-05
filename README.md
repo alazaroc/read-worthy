@@ -10,7 +10,7 @@ It optimizes for **attention saved**, not content stored.
 
 [![CI/CD Pipeline](https://github.com/alazaroc/read-worthy/actions/workflows/pipeline.yml/badge.svg)](https://github.com/alazaroc/read-worthy/actions/workflows/pipeline.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Node](https://img.shields.io/badge/node-%E2%89%A522-brightgreen)
+![Node](https://img.shields.io/badge/node-%E2%89%A526-brightgreen)
 ![AWS Serverless](https://img.shields.io/badge/AWS-serverless-FF9900?logo=amazonaws&logoColor=white)
 ![Built with Kiro](https://img.shields.io/badge/built%20with-Kiro-5A3FFF)
 
@@ -53,10 +53,10 @@ Keep the best recommendations in **Favorites**, get optional weekly/monthly dige
 
 Hybrid by design: Bedrock semantically scores relevance, novelty and redundancy against your profile, while freshness, the final Priority (MKV) calculation and explicit-preference adjustments stay pure, reproducible code. Priority combines relevance, novelty and non-redundancy; freshness is a separate advisory signal. A deterministic scorer is kept as a fallback, so a Bedrock failure degrades gracefully instead of breaking. No idle cost when nobody's using it.
 
-![Read Worthy AWS architecture](docs/assets/architecture.webp)
+![Read Worthy AWS architecture](docs/architecture/architecture.png)
 
 - **Frontend** — React + Vite + Tailwind PWA, Cognito auth, on S3 + CloudFront.
-- **Backend** — TypeScript Lambdas (Node 22, ARM64), API Gateway HTTP API, SQS + a worker for async analysis, DynamoDB, S3, Amazon Bedrock.
+- **Backend** — TypeScript Lambdas (Node 26, ARM64), API Gateway HTTP API, SQS + a worker for async analysis, DynamoDB, S3, Amazon Bedrock.
 - **Infra** — all of it as AWS CDK, one command to deploy.
 
 ## Use it from an agent (MCP)
@@ -86,6 +86,16 @@ npm run eval:recommendations -w backend
 ```
 
 This calls Bedrock (AWS credentials and `BEDROCK_MODEL_ID` required) and prints per-case agreement with the expected Read/Skim/Skip verdict.
+
+## Documentation
+
+| Document                                                      | Contents                                     |
+| ------------------------------------------------------------- | -------------------------------------------- |
+| [INSTALL.md](INSTALL.md)                                      | Deploy it on your own AWS account            |
+| [CONTRIBUTING.md](CONTRIBUTING.md)                            | Local setup, checks and pull request rules   |
+| [SECURITY.md](SECURITY.md)                                    | Reporting vulnerabilities                    |
+| [docs/mcp.md](docs/mcp.md)                                    | MCP server, tools and Kiro Power             |
+| [Architecture diagram](docs/architecture/architecture.drawio) | Editable draw.io source of the diagram above |
 
 ---
 
