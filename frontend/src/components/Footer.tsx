@@ -21,7 +21,7 @@ export default function Footer() {
 
   return (
     <>
-      <footer className="mt-8 border-t border-gray-200 px-4 py-6 text-center text-xs text-gray-500">
+      <footer className="mt-2 border-t border-gray-200 px-4 py-4 text-center text-xs text-gray-500">
         <nav className="app-shell-width flex items-center justify-center gap-2">
           <button
             type="button"

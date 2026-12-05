@@ -142,7 +142,7 @@ export default function AppLayout() {
   const locked = notConfigured; // hide nav links while onboarding
 
   return (
-    <div className="flex min-h-dvh flex-col bg-gray-50 pb-16 md:pb-0">
+    <div className="flex min-h-dvh flex-col bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
       <header className="app-header sticky top-0 z-30 border-b border-gray-200 bg-white">
         <div className="app-shell-width flex items-center justify-between">
           <div className="flex items-center gap-4">

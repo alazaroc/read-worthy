@@ -96,7 +96,7 @@ html {
   .app-main {
     padding: 1rem;
     padding-right: calc(env(safe-area-inset-right) + 1rem);
-    padding-bottom: calc(env(safe-area-inset-bottom) + 1rem);
+    padding-bottom: 1rem;
   }
 
   /* One shared content width for header, main and footer so the whole shell
