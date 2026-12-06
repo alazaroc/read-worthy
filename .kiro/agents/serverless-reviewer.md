@@ -11,6 +11,7 @@ resources:
   - file://.kiro/specs/knowledge-inbox-zero/design.md
   - file://.kiro/specs/knowledge-inbox-zero/tasks.md
   - file://.kiro/steering/architecture-principles.md
+  - file://.kiro/steering/bedrock-eu-south-2.md
   - file://.kiro/steering/conventions.md
   - file://.kiro/steering/product.md
   - file://.kiro/steering/tech.md
