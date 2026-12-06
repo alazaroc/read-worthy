@@ -1,5 +1,5 @@
 ---
-name: connect-to-inbox-zero
+name: connect-to-read-worthy
 description: Connect to a hosted Read Worthy and triage reading via its four MCP tools — submit URLs, list READ/SKIM/SKIP recommendations, read a document's explanation, and archive, star or label documents. Use when the user wants to decide what in a pile of links is worth their attention.
 ---
 
@@ -20,22 +20,22 @@ Value), and a written explanation of what is genuinely new to this user.
 The MCP server reads everything from the environment — never hardcode a URL,
 token, email, or password. Required:
 
-- `KIZ_API_URL` — the deployed API base URL (the stack's `ApiUrl` output / SSM
+- `READ_WORTHY_API_URL` — the deployed API base URL (the stack's `ApiUrl` output / SSM
   `api-url` parameter).
 - Authentication, ONE of:
-  - `KIZ_REFRESH_TOKEN` + `KIZ_COGNITO_CLIENT_ID` (recommended) — a Cognito
-    refresh token minted once with `kiz-login`. No password is stored and the
+  - `READ_WORTHY_REFRESH_TOKEN` + `READ_WORTHY_COGNITO_CLIENT_ID` (recommended) — a Cognito
+    refresh token minted once with `read-worthy-login`. No password is stored and the
     server renews its id tokens automatically for 365 days.
-  - `KIZ_EMAIL` + `KIZ_PASSWORD` + `KIZ_COGNITO_CLIENT_ID` — the server performs
+  - `READ_WORTHY_EMAIL` + `READ_WORTHY_PASSWORD` + `READ_WORTHY_COGNITO_CLIENT_ID` — the server performs
     a Cognito `USER_PASSWORD_AUTH` exchange at startup.
-  - `KIZ_ID_TOKEN` — a ready-made Cognito id token for a quick test (expires in
+  - `READ_WORTHY_ID_TOKEN` — a ready-made Cognito id token for a quick test (expires in
     about 1 hour, not renewable).
-  - Optional `KIZ_COGNITO_REGION` (defaults to `eu-south-2`).
+  - Optional `READ_WORTHY_COGNITO_REGION` (defaults to `eu-south-2`).
 
 If the server fails to start, it prints a precise reason to stderr (missing
-`KIZ_API_URL`, missing auth, Cognito challenge such as `NEW_PASSWORD_REQUIRED`
+`READ_WORTHY_API_URL`, missing auth, Cognito challenge such as `NEW_PASSWORD_REQUIRED`
 or MFA). When a challenge blocks `USER_PASSWORD_AUTH`, obtain an id token out of
-band and set `KIZ_ID_TOKEN` instead, or run `kiz-login` after completing it in the app.
+band and set `READ_WORTHY_ID_TOKEN` instead, or run `read-worthy-login` after completing it in the app.
 
 ## Step 2: Send links for analysis
 

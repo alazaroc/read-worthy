@@ -30,8 +30,8 @@ npm run build -w mcp-server
 npm test  -w mcp-server      # no-network tests
 
 # one-time sign-in: saves a refresh token to ~/.config/read-worthy/mcp-credentials.json
-KIZ_COGNITO_CLIENT_ID=<app-client-id> \
-KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
+READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
+READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
 node mcp-server/dist/login.js
 ```
 
@@ -41,28 +41,28 @@ with no env. It prints `read-worthy MCP server ready on stdio` to **stderr**
 
 ## Configuration (environment only — no hardcoded URL/token/credentials)
 
-Provide `KIZ_API_URL` **plus** one auth strategy. In order of preference:
+Provide `READ_WORTHY_API_URL` **plus** one auth strategy. In order of preference:
 
-- **Refresh token** (recommended — **no password on disk**): run `kiz-login`
+- **Refresh token** (recommended — **no password on disk**): run `read-worthy-login`
   once; it signs you in interactively (password read without echo, never
   stored) and saves a Cognito **refresh token**, the client id and the API URL to
   `~/.config/read-worthy/mcp-credentials.json` (mode `0600`; override with
-  `KIZ_CREDENTIALS_FILE`). Env variables override the file. The server exchanges it for fresh id tokens and
+  `READ_WORTHY_CREDENTIALS_FILE`). Env variables override the file. The server exchanges it for fresh id tokens and
   renews them automatically. The refresh token lasts 365 days and is revocable
   from Cognito — it is **not** your password. This is how OAuth-style MCP
   servers (GitHub, Slack, Google) work.
 
   ```bash
   npm run build -w mcp-server
-  KIZ_COGNITO_CLIENT_ID=<app-client-id> \
-  KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
+  READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
+  READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
   node mcp-server/dist/login.js      # saves the credentials file
   ```
 
-- **Email + password** (`KIZ_EMAIL` + `KIZ_PASSWORD` + `KIZ_COGNITO_CLIENT_ID`):
+- **Email + password** (`READ_WORTHY_EMAIL` + `READ_WORTHY_PASSWORD` + `READ_WORTHY_COGNITO_CLIENT_ID`):
   convenient, also auto-renews, but keeps your password in the config/env —
   avoid for anything shared.
-- **`KIZ_ID_TOKEN`** (quick tests / MFA accounts): a ready-made id token. It
+- **`READ_WORTHY_ID_TOKEN`** (quick tests / MFA accounts): a ready-made id token. It
   **cannot be renewed**, so the server errors clearly once it expires (~1h).
 
 ## Full guide

@@ -6,13 +6,13 @@
       "command": "npx",
       "args": ["-y", "read-worthy-mcp-server@latest"],
       "env": {
-        "KIZ_API_URL": "${KIZ_API_URL}",
-        "KIZ_REFRESH_TOKEN": "${KIZ_REFRESH_TOKEN}",
-        "KIZ_ID_TOKEN": "${KIZ_ID_TOKEN}",
-        "KIZ_EMAIL": "${KIZ_EMAIL}",
-        "KIZ_PASSWORD": "${KIZ_PASSWORD}",
-        "KIZ_COGNITO_CLIENT_ID": "${KIZ_COGNITO_CLIENT_ID}",
-        "KIZ_COGNITO_REGION": "${KIZ_COGNITO_REGION}"
+        "READ_WORTHY_API_URL": "${READ_WORTHY_API_URL}",
+        "READ_WORTHY_REFRESH_TOKEN": "${READ_WORTHY_REFRESH_TOKEN}",
+        "READ_WORTHY_ID_TOKEN": "${READ_WORTHY_ID_TOKEN}",
+        "READ_WORTHY_EMAIL": "${READ_WORTHY_EMAIL}",
+        "READ_WORTHY_PASSWORD": "${READ_WORTHY_PASSWORD}",
+        "READ_WORTHY_COGNITO_CLIENT_ID": "${READ_WORTHY_COGNITO_CLIENT_ID}",
+        "READ_WORTHY_COGNITO_REGION": "${READ_WORTHY_COGNITO_REGION}"
       }
     }
   }

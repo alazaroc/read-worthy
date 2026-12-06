@@ -1,25 +1,25 @@
 #!/usr/bin/env node
 /**
- * `kiz-login` — one-time interactive sign-in that mints a Cognito REFRESH token
+ * `read-worthy-login` — one-time interactive sign-in that mints a Cognito REFRESH token
  * for the MCP server, so you never put your password in the MCP config.
  *
  * It asks for your email and password ONCE (the password is read without echo),
  * performs a single Cognito `USER_PASSWORD_AUTH` exchange, and prints the
- * refresh token. When KIZ_API_URL is set it also SAVES the refresh token, client
+ * refresh token. When READ_WORTHY_API_URL is set it also SAVES the refresh token, client
  * id and API URL to a local credentials file (mode 0600, see credentials.ts), so
  * the MCP client config needs no env at all. The password is never stored and
  * never leaves this process.
  *
  * Usage:
- *   KIZ_COGNITO_CLIENT_ID=<app-client-id> \
- *   KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
+ *   READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
+ *   READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
  *   node mcp-server/dist/login.js [--from-browser]
  *
  * --from-browser: for Google sign-in (no app password). Instead of a password
  * it asks you to paste the refresh token of your signed-in browser session (a
  * one-line console snippet copies it) and verifies it with Cognito.
  *
- * Optional env: KIZ_COGNITO_REGION (default eu-south-2), KIZ_EMAIL (skips the
+ * Optional env: READ_WORTHY_COGNITO_REGION (default eu-south-2), READ_WORTHY_EMAIL (skips the
  * email prompt).
  */
 
@@ -32,7 +32,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 
 function fail(message: string): never {
-  stderr.write(`kiz-login: ${message}\n`);
+  stderr.write(`read-worthy-login: ${message}\n`);
   exit(1);
 }
 
@@ -86,7 +86,7 @@ async function tokenFromPassword(
   client: CognitoIdentityProviderClient,
   clientId: string
 ): Promise<string> {
-  const email = env.KIZ_EMAIL?.trim() || (await ask('Email: '));
+  const email = env.READ_WORTHY_EMAIL?.trim() || (await ask('Email: '));
   if (!email) fail('An email is required.');
   const password = await askHidden('Password (hidden): ');
   if (!password) fail('A password is required.');
@@ -103,7 +103,7 @@ async function tokenFromPassword(
   } catch (err) {
     fail(
       `Cognito sign-in failed: ${err instanceof Error ? err.message : String(err)}. ` +
-        'If you sign in with Google, run `kiz-login --from-browser` instead.'
+        'If you sign in with Google, run `read-worthy-login --from-browser` instead.'
     );
   }
 
@@ -112,7 +112,7 @@ async function tokenFromPassword(
     const challenge = response.ChallengeName ? ` (challenge: ${response.ChallengeName})` : '';
     fail(
       `Cognito returned no refresh token${challenge}. The account may need a password change ` +
-        'or MFA; complete it in the app first, then run kiz-login again.'
+        'or MFA; complete it in the app first, then run read-worthy-login again.'
     );
   }
   return refreshToken;
@@ -161,15 +161,15 @@ async function tokenFromBrowser(
 }
 
 async function main(): Promise<void> {
-  const clientId = env.KIZ_COGNITO_CLIENT_ID?.trim();
+  const clientId = env.READ_WORTHY_COGNITO_CLIENT_ID?.trim();
   if (!clientId) {
     fail(
-      'KIZ_COGNITO_CLIENT_ID is required (the Cognito app client id, from SSM ' +
+      'READ_WORTHY_COGNITO_CLIENT_ID is required (the Cognito app client id, from SSM ' +
         '`<prefix>/user-pool-client-id` or the auth-stack output UserPoolClientId).'
     );
   }
-  const region = env.KIZ_COGNITO_REGION?.trim() || env.AWS_REGION?.trim() || 'eu-south-2';
-  const apiUrl = env.KIZ_API_URL?.trim();
+  const region = env.READ_WORTHY_COGNITO_REGION?.trim() || env.AWS_REGION?.trim() || 'eu-south-2';
+  const apiUrl = env.READ_WORTHY_API_URL?.trim();
 
   const client = new CognitoIdentityProviderClient({ region });
   const fromBrowser = process.argv.includes('--from-browser');
@@ -200,17 +200,17 @@ async function main(): Promise<void> {
           null,
           2
         ) +
-        '\n\nThe token lasts 365 days. Run kiz-login again to renew it; delete the file to revoke ' +
+        '\n\nThe token lasts 365 days. Run read-worthy-login again to renew it; delete the file to revoke ' +
         'local access.\n'
     );
     return;
   }
 
   // No API URL: nothing to save. Print the token for the user to place in
-  // KIZ_REFRESH_TOKEN (raw on stdout for scripting; guidance on stderr).
+  // READ_WORTHY_REFRESH_TOKEN (raw on stdout for scripting; guidance on stderr).
   stderr.write(
-    '\nKIZ_API_URL was not set, so nothing was saved. Put this in KIZ_REFRESH_TOKEN ' +
-      '(with KIZ_COGNITO_CLIENT_ID and KIZ_API_URL) in your MCP client config:\n\n'
+    '\nREAD_WORTHY_API_URL was not set, so nothing was saved. Put this in READ_WORTHY_REFRESH_TOKEN ' +
+      '(with READ_WORTHY_COGNITO_CLIENT_ID and READ_WORTHY_API_URL) in your MCP client config:\n\n'
   );
   stdout.write(`${refreshToken}\n`);
 }

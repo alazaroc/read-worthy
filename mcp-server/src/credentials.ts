@@ -1,8 +1,8 @@
 /**
- * Local credentials file written by `kiz-login`, so the MCP client config needs
+ * Local credentials file written by `read-worthy-login`, so the MCP client config needs
  * no token and no env at all: `{ "command": "read-worthy-mcp-server" }` is enough.
  *
- * Location: KIZ_CREDENTIALS_FILE, or ~/.config/read-worthy/mcp-credentials.json.
+ * Location: READ_WORTHY_CREDENTIALS_FILE, or ~/.config/read-worthy/mcp-credentials.json.
  * Written with mode 0600 (owner read/write only). It holds a Cognito REFRESH
  * token (never a password), revocable from Cognito and valid for 365 days.
  * Environment variables always win over the file.
@@ -20,7 +20,7 @@ export interface SavedCredentials {
 }
 
 export function credentialsPath(source: NodeJS.ProcessEnv = process.env): string {
-  const custom = source.KIZ_CREDENTIALS_FILE?.trim();
+  const custom = source.READ_WORTHY_CREDENTIALS_FILE?.trim();
   return custom || join(homedir(), '.config', 'read-worthy', 'mcp-credentials.json');
 }
 
@@ -52,9 +52,9 @@ export function writeSavedCredentials(
 export function savedAsEnv(saved: SavedCredentials | undefined): NodeJS.ProcessEnv {
   if (!saved) return {};
   return {
-    KIZ_API_URL: saved.apiUrl,
-    KIZ_COGNITO_CLIENT_ID: saved.clientId,
-    KIZ_REFRESH_TOKEN: saved.refreshToken,
-    ...(saved.region ? { KIZ_COGNITO_REGION: saved.region } : {}),
+    READ_WORTHY_API_URL: saved.apiUrl,
+    READ_WORTHY_COGNITO_CLIENT_ID: saved.clientId,
+    READ_WORTHY_REFRESH_TOKEN: saved.refreshToken,
+    ...(saved.region ? { READ_WORTHY_COGNITO_REGION: saved.region } : {}),
   };
 }

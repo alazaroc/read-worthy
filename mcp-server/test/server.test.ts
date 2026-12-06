@@ -252,7 +252,7 @@ test('a 401 that cannot be renewed (id-token mode) does NOT retry and errors cle
     () => handleListRecommendations(client, {}),
     (err) => {
       assert.match(String((err as Error).message), /401/);
-      assert.match(String((err as Error).message), /KIZ_EMAIL\/KIZ_PASSWORD/);
+      assert.match(String((err as Error).message), /READ_WORTHY_EMAIL\/READ_WORTHY_PASSWORD/);
       return true;
     }
   );
@@ -262,21 +262,21 @@ test('a 401 that cannot be renewed (id-token mode) does NOT retry and errors cle
 
 // ── 4. Config resolution (pure, env-driven) ──────────────────────────────────
 
-test('loadConfig requires KIZ_API_URL', () => {
+test('loadConfig requires READ_WORTHY_API_URL', () => {
   assert.throws(() => loadConfig({}), ConfigError);
 });
 
 test('loadConfig accepts id-token mode', () => {
-  const cfg = loadConfig({ KIZ_API_URL: 'https://api.test', KIZ_ID_TOKEN: 'tok' });
+  const cfg = loadConfig({ READ_WORTHY_API_URL: 'https://api.test', READ_WORTHY_ID_TOKEN: 'tok' });
   assert.equal(cfg.auth.kind, 'id-token');
   assert.equal(cfg.apiUrl, 'https://api.test');
 });
 
 test('loadConfig accepts refresh-token mode with a client id', () => {
   const cfg = loadConfig({
-    KIZ_API_URL: 'https://api.test',
-    KIZ_REFRESH_TOKEN: 'refresh-abc',
-    KIZ_COGNITO_CLIENT_ID: 'client123',
+    READ_WORTHY_API_URL: 'https://api.test',
+    READ_WORTHY_REFRESH_TOKEN: 'refresh-abc',
+    READ_WORTHY_COGNITO_CLIENT_ID: 'client123',
   });
   assert.equal(cfg.auth.kind, 'refresh-token');
   assert.equal(cfg.auth.kind === 'refresh-token' && cfg.auth.refreshToken, 'refresh-abc');
@@ -284,29 +284,33 @@ test('loadConfig accepts refresh-token mode with a client id', () => {
 
 test('loadConfig rejects refresh-token mode without a client id', () => {
   assert.throws(
-    () => loadConfig({ KIZ_API_URL: 'https://api.test', KIZ_REFRESH_TOKEN: 'refresh-abc' }),
+    () =>
+      loadConfig({
+        READ_WORTHY_API_URL: 'https://api.test',
+        READ_WORTHY_REFRESH_TOKEN: 'refresh-abc',
+      }),
     ConfigError
   );
 });
 
 test('loadConfig prefers refresh-token over id-token and password', () => {
   const cfg = loadConfig({
-    KIZ_API_URL: 'https://api.test',
-    KIZ_REFRESH_TOKEN: 'refresh-abc',
-    KIZ_COGNITO_CLIENT_ID: 'client123',
-    KIZ_ID_TOKEN: 'tok',
-    KIZ_EMAIL: 'u@test',
-    KIZ_PASSWORD: 'pw',
+    READ_WORTHY_API_URL: 'https://api.test',
+    READ_WORTHY_REFRESH_TOKEN: 'refresh-abc',
+    READ_WORTHY_COGNITO_CLIENT_ID: 'client123',
+    READ_WORTHY_ID_TOKEN: 'tok',
+    READ_WORTHY_EMAIL: 'u@test',
+    READ_WORTHY_PASSWORD: 'pw',
   });
   assert.equal(cfg.auth.kind, 'refresh-token');
 });
 
 test('loadConfig accepts password mode with a client id', () => {
   const cfg = loadConfig({
-    KIZ_API_URL: 'https://api.test/',
-    KIZ_EMAIL: 'u@test',
-    KIZ_PASSWORD: 'pw',
-    KIZ_COGNITO_CLIENT_ID: 'client123',
+    READ_WORTHY_API_URL: 'https://api.test/',
+    READ_WORTHY_EMAIL: 'u@test',
+    READ_WORTHY_PASSWORD: 'pw',
+    READ_WORTHY_COGNITO_CLIENT_ID: 'client123',
   });
   assert.equal(cfg.auth.kind, 'password');
   assert.equal(cfg.apiUrl, 'https://api.test'); // trailing slash stripped
@@ -314,11 +318,16 @@ test('loadConfig accepts password mode with a client id', () => {
 
 test('loadConfig rejects password mode without a client id', () => {
   assert.throws(
-    () => loadConfig({ KIZ_API_URL: 'https://api.test', KIZ_EMAIL: 'u@test', KIZ_PASSWORD: 'pw' }),
+    () =>
+      loadConfig({
+        READ_WORTHY_API_URL: 'https://api.test',
+        READ_WORTHY_EMAIL: 'u@test',
+        READ_WORTHY_PASSWORD: 'pw',
+      }),
     ConfigError
   );
 });
 
 test('loadConfig rejects when no auth is provided', () => {
-  assert.throws(() => loadConfig({ KIZ_API_URL: 'https://api.test' }), ConfigError);
+  assert.throws(() => loadConfig({ READ_WORTHY_API_URL: 'https://api.test' }), ConfigError);
 });

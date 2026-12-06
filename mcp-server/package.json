@@ -24,7 +24,7 @@
   },
   "bin": {
     "read-worthy-mcp-server": "dist/index.js",
-    "kiz-login": "dist/login.js"
+    "read-worthy-login": "dist/login.js"
   },
   "main": "dist/index.js",
   "files": [

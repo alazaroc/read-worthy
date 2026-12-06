@@ -1,4 +1,4 @@
-/** Tests for the local credentials file written by `kiz-login` (no network). */
+/** Tests for the local credentials file written by `read-worthy-login` (no network). */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { readSavedCredentials, savedAsEnv, writeSavedCredentials } from '../src/
 
 function tempEnv(): NodeJS.ProcessEnv {
   const dir = mkdtempSync(join(tmpdir(), 'rw-mcp-'));
-  return { KIZ_CREDENTIALS_FILE: join(dir, 'nested', 'creds.json') };
+  return { READ_WORTHY_CREDENTIALS_FILE: join(dir, 'nested', 'creds.json') };
 }
 
 const CREDS = { apiUrl: 'https://api.test', clientId: 'client-1', refreshToken: 'refresh-1' };
@@ -27,7 +27,7 @@ test('returns undefined for a missing or incomplete file', () => {
   const env = tempEnv();
   assert.equal(readSavedCredentials(env), undefined);
   writeSavedCredentials(CREDS, env);
-  writeFileSync(env.KIZ_CREDENTIALS_FILE!, '{"apiUrl":"https://api.test"}');
+  writeFileSync(env.READ_WORTHY_CREDENTIALS_FILE!, '{"apiUrl":"https://api.test"}');
   assert.equal(readSavedCredentials(env), undefined);
 });
 
@@ -38,6 +38,6 @@ test('saved credentials alone are a valid refresh-token config', () => {
 });
 
 test('environment variables override the saved file', () => {
-  const cfg = loadConfig({ ...savedAsEnv(CREDS), KIZ_API_URL: 'https://other.test' });
+  const cfg = loadConfig({ ...savedAsEnv(CREDS), READ_WORTHY_API_URL: 'https://other.test' });
   assert.equal(cfg.apiUrl, 'https://other.test');
 });

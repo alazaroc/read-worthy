@@ -64,9 +64,9 @@ async function signIn(auth: {
     const detail = err instanceof Error ? err.message : String(err);
     throw new ConfigError(
       `Cognito USER_PASSWORD_AUTH failed for ${email}: ${detail}. ` +
-        'Check KIZ_EMAIL/KIZ_PASSWORD/KIZ_COGNITO_CLIENT_ID and that the app client ' +
+        'Check READ_WORTHY_EMAIL/READ_WORTHY_PASSWORD/READ_WORTHY_COGNITO_CLIENT_ID and that the app client ' +
         'enables USER_PASSWORD_AUTH. If the user is in FORCE_CHANGE_PASSWORD or MFA is ' +
-        'required, obtain an id token out of band and pass it via KIZ_ID_TOKEN instead.'
+        'required, obtain an id token out of band and pass it via READ_WORTHY_ID_TOKEN instead.'
     );
   }
 
@@ -77,7 +77,7 @@ async function signIn(auth: {
     throw new ConfigError(
       `Cognito did not return an id token${challenge}. The account likely requires an ` +
         'additional step (password change or MFA). Complete it, then pass the resulting ' +
-        'id token via KIZ_ID_TOKEN.'
+        'id token via READ_WORTHY_ID_TOKEN.'
     );
   }
   return idToken;
@@ -109,14 +109,14 @@ async function refresh(auth: {
     const detail = err instanceof Error ? err.message : String(err);
     throw new ConfigError(
       `Cognito REFRESH_TOKEN_AUTH failed: ${detail}. The refresh token is likely expired ` +
-        '(30-day lifetime) or revoked. Run `kiz-login` again to mint a new one.'
+        '(30-day lifetime) or revoked. Run `read-worthy-login` again to mint a new one.'
     );
   }
 
   const idToken = response.AuthenticationResult?.IdToken;
   if (!idToken) {
     throw new ConfigError(
-      'Cognito did not return an id token from the refresh token. Run `kiz-login` again.'
+      'Cognito did not return an id token from the refresh token. Run `read-worthy-login` again.'
     );
   }
   return idToken;

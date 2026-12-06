@@ -7,9 +7,9 @@
  * exposes three tools over stdio: submit_urls, list_recommendations,
  * explain_document.
  *
- * Env (see src/config.ts): KIZ_API_URL + (KIZ_REFRESH_TOKEN | KIZ_ID_TOKEN |
- * KIZ_EMAIL+KIZ_PASSWORD) + KIZ_COGNITO_CLIENT_ID. With no env, it reads the
- * credentials file `kiz-login` saved (see src/credentials.ts).
+ * Env (see src/config.ts): READ_WORTHY_API_URL + (READ_WORTHY_REFRESH_TOKEN | READ_WORTHY_ID_TOKEN |
+ * READ_WORTHY_EMAIL+READ_WORTHY_PASSWORD) + READ_WORTHY_COGNITO_CLIENT_ID. With no env, it reads the
+ * credentials file `read-worthy-login` saved (see src/credentials.ts).
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

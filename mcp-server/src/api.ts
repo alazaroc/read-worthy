@@ -158,8 +158,8 @@ export class KizApiClient {
           res.status,
           `${text}\nAuthentication failed. The Cognito id token is expired or invalid` +
             (this.renewToken
-              ? ' and could not be renewed (id-token mode cannot refresh — use KIZ_EMAIL/KIZ_PASSWORD so the server can re-mint tokens).'
-              : '. Provide fresh credentials (KIZ_EMAIL/KIZ_PASSWORD) so the server can renew automatically.')
+              ? ' and could not be renewed (id-token mode cannot refresh — use READ_WORTHY_EMAIL/READ_WORTHY_PASSWORD so the server can re-mint tokens).'
+              : '. Provide fresh credentials (READ_WORTHY_EMAIL/READ_WORTHY_PASSWORD) so the server can renew automatically.')
         );
       }
       throw new ApiError(res.status, text);

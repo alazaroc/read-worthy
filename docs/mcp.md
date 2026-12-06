@@ -31,19 +31,19 @@ aws ssm get-parameter --name /read-worthy/prod/api-url --query Parameter.Value -
 aws ssm get-parameter --name /read-worthy/prod/user-pool-client-id --query Parameter.Value --output text
 ```
 
-**3. Sign in once with `kiz-login`.** It saves a refresh token (not your
+**3. Sign in once with `read-worthy-login`.** It saves a refresh token (not your
 password) to `~/.config/read-worthy/mcp-credentials.json`, readable only by you.
 
 - **Email + password account:**
 
   ```bash
-  KIZ_COGNITO_CLIENT_ID=<client-id> KIZ_API_URL=<api-url> node mcp-server/dist/login.js
+  READ_WORTHY_COGNITO_CLIENT_ID=<client-id> READ_WORTHY_API_URL=<api-url> node mcp-server/dist/login.js
   ```
 
 - **Google account** (no app password):
 
   ```bash
-  KIZ_COGNITO_CLIENT_ID=<client-id> KIZ_API_URL=<api-url> node mcp-server/dist/login.js --from-browser
+  READ_WORTHY_COGNITO_CLIENT_ID=<client-id> READ_WORTHY_API_URL=<api-url> node mcp-server/dist/login.js --from-browser
   ```
 
   Then open the app signed in, open the developer console (Cmd+Option+J on
@@ -82,33 +82,33 @@ revoke local access, delete the credentials file.
 
 No URL, token, email, or password is ever hardcoded. The server reads:
 
-| Variable                | Required              | Purpose                                                                |
-| ----------------------- | --------------------- | ---------------------------------------------------------------------- |
-| `KIZ_API_URL`           | yes                   | Deployed API base URL (stack output `ApiUrl` / SSM `api-url`).         |
-| `KIZ_REFRESH_TOKEN`     | one-of                | Cognito **refresh token** (recommended; mint with `kiz-login`).        |
-| `KIZ_COGNITO_CLIENT_ID` | with refresh/password | Cognito app client id the token was issued for.                        |
-| `KIZ_EMAIL`             | one-of                | With `KIZ_PASSWORD` + `KIZ_COGNITO_CLIENT_ID`, signs in at startup.    |
-| `KIZ_PASSWORD`          | one-of                | Password for `USER_PASSWORD_AUTH` (kept in env — avoid if shared).     |
-| `KIZ_ID_TOKEN`          | one-of                | A ready-made Cognito **id token** (quick tests / MFA; not renewable).  |
-| `KIZ_COGNITO_REGION`    | no                    | Cognito region (defaults to `eu-south-2`, falls back to `AWS_REGION`). |
-| `KIZ_CREDENTIALS_FILE`  | no                    | Where `kiz-login` saves credentials (default below).                   |
+| Variable                        | Required              | Purpose                                                                             |
+| ------------------------------- | --------------------- | ----------------------------------------------------------------------------------- |
+| `READ_WORTHY_API_URL`           | yes                   | Deployed API base URL (stack output `ApiUrl` / SSM `api-url`).                      |
+| `READ_WORTHY_REFRESH_TOKEN`     | one-of                | Cognito **refresh token** (recommended; mint with `read-worthy-login`).             |
+| `READ_WORTHY_COGNITO_CLIENT_ID` | with refresh/password | Cognito app client id the token was issued for.                                     |
+| `READ_WORTHY_EMAIL`             | one-of                | With `READ_WORTHY_PASSWORD` + `READ_WORTHY_COGNITO_CLIENT_ID`, signs in at startup. |
+| `READ_WORTHY_PASSWORD`          | one-of                | Password for `USER_PASSWORD_AUTH` (kept in env — avoid if shared).                  |
+| `READ_WORTHY_ID_TOKEN`          | one-of                | A ready-made Cognito **id token** (quick tests / MFA; not renewable).               |
+| `READ_WORTHY_COGNITO_REGION`    | no                    | Cognito region (defaults to `eu-south-2`, falls back to `AWS_REGION`).              |
+| `READ_WORTHY_CREDENTIALS_FILE`  | no                    | Where `read-worthy-login` saves credentials (default below).                        |
 
-Without any `KIZ_*` variable, the server reads the credentials file that
-`kiz-login` saves (`~/.config/read-worthy/mcp-credentials.json`, owner-only
+Without any `READ_WORTHY_*` variable, the server reads the credentials file that
+`read-worthy-login` saves (`~/.config/read-worthy/mcp-credentials.json`, owner-only
 permissions). Any variable you do set overrides the value in the file.
 
 Pick ONE auth strategy, in order of preference:
 **refresh token** (no password on disk) → **email/password** → **id token**.
 
-### No password in your config — `kiz-login`
+### No password in your config — `read-worthy-login`
 
-A serious MCP integration never stores your password. Run `kiz-login` **once**:
+A serious MCP integration never stores your password. Run `read-worthy-login` **once**:
 it signs you in interactively (the password is read without echo and never
 written anywhere) and saves a Cognito **refresh token**, the client id and the
 API URL to `~/.config/read-worthy/mcp-credentials.json` (mode `0600`). Your MCP
 client config then needs only the command, with no env and no token in it. If
-you run it without `KIZ_API_URL`, nothing is saved and the token is printed for
-you to put in `KIZ_REFRESH_TOKEN`.
+you run it without `READ_WORTHY_API_URL`, nothing is saved and the token is printed for
+you to put in `READ_WORTHY_REFRESH_TOKEN`.
 
 Read the two values from SSM (replace `prod` with your environment):
 
@@ -119,19 +119,19 @@ aws ssm get-parameter --name /read-worthy/prod/user-pool-client-id --query Param
 
 ```bash
 npm run build -w mcp-server
-KIZ_COGNITO_CLIENT_ID=<app-client-id> \
-KIZ_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
+READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
+READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
 node mcp-server/dist/login.js
 ```
 
 A refresh token lasts 365 days, is **revocable from Cognito**, and is **not your
 password** — exactly the OAuth-style flow GitHub/Slack/Google MCP servers use.
-After 365 days the server fails with a clear error: run `kiz-login` again.
+After 365 days the server fails with a clear error: run `read-worthy-login` again.
 
-### Google accounts — `kiz-login --from-browser`
+### Google accounts — `read-worthy-login --from-browser`
 
 An account created with "Continue with Google" has no app password. Run
-`kiz-login --from-browser` instead: it asks you to open the app signed in, run
+`read-worthy-login --from-browser` instead: it asks you to open the app signed in, run
 this line in the browser's developer console (it copies your session's refresh
 token to the clipboard), and paste it (input is hidden):
 
@@ -148,7 +148,7 @@ Cognito id tokens are short-lived (this pool issues **1-hour** tokens). In
 token at startup: when the API answers a tool call with `401` (token expired),
 it obtains a fresh id token — from the refresh token, or by re-running
 `USER_PASSWORD_AUTH` — and retries the call once, transparently. So a persistent
-MCP connection survives well past one hour with no restart. In **`KIZ_ID_TOKEN`
+MCP connection survives well past one hour with no restart. In **`READ_WORTHY_ID_TOKEN`
 mode** there is nothing to renew from, so once that token expires the server
 fails fast with an actionable message. The server fails fast at startup too when
 configuration is missing or a Cognito challenge (password change, MFA) blocks
@@ -291,15 +291,15 @@ npm install
 npm run build -w mcp-server
 
 # id-token mode
-KIZ_API_URL="$(aws ssm get-parameter --name <api-url-param> --query Parameter.Value --output text)" \
-KIZ_ID_TOKEN="<cognito-id-token>" \
+READ_WORTHY_API_URL="$(aws ssm get-parameter --name <api-url-param> --query Parameter.Value --output text)" \
+READ_WORTHY_ID_TOKEN="<cognito-id-token>" \
 node mcp-server/dist/index.js
 
 # email/password mode
-KIZ_API_URL="https://<api-id>.execute-api.<region>.amazonaws.com" \
-KIZ_EMAIL="you@example.com" \
-KIZ_PASSWORD="•••••••" \
-KIZ_COGNITO_CLIENT_ID="<app-client-id>" \
+READ_WORTHY_API_URL="https://<api-id>.execute-api.<region>.amazonaws.com" \
+READ_WORTHY_EMAIL="you@example.com" \
+READ_WORTHY_PASSWORD="•••••••" \
+READ_WORTHY_COGNITO_CLIENT_ID="<app-client-id>" \
 node mcp-server/dist/index.js
 ```
 
@@ -318,9 +318,9 @@ etc.):
       "command": "node",
       "args": ["/absolute/path/to/mcp-server/dist/index.js"],
       "env": {
-        "KIZ_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
-        "KIZ_COGNITO_CLIENT_ID": "<app-client-id>",
-        "KIZ_REFRESH_TOKEN": "<from kiz-login>"
+        "READ_WORTHY_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
+        "READ_WORTHY_COGNITO_CLIENT_ID": "<app-client-id>",
+        "READ_WORTHY_REFRESH_TOKEN": "<from read-worthy-login>"
       }
     }
   }
@@ -332,11 +332,11 @@ etc.):
 In a Kiro cloud session you do not need the repo — install the **Kiro Power**
 (`power/`), which wires this same server from any agent. The Power runs it with
 `npx read-worthy-mcp-server`, so the package must be published to npm first
-(`npm publish -w mcp-server`). Set the `KIZ_*` environment the Power's
-`mcp.json` expects (API URL + client id + refresh token from `kiz-login`), then
+(`npm publish -w mcp-server`). Set the `READ_WORTHY_*` environment the Power's
+`mcp.json` expects (API URL + client id + refresh token from `read-worthy-login`), then
 just talk to the agent: "add these links to my
 Read Worthy", "what should I read?", "why is this one a SKIP?". See
-[`power/skills/connect-to-inbox-zero/SKILL.md`](../power/skills/connect-to-inbox-zero/SKILL.md).
+[`power/skills/connect-to-read-worthy/SKILL.md`](../power/skills/connect-to-read-worthy/SKILL.md).
 
 ## Testing
 
@@ -357,7 +357,7 @@ tools and their schemas are still present.
 
 The server speaks MCP over `stdio`, so any MCP-capable client runs it the same
 way: it launches `node .../mcp-server/dist/index.js` as a child process and sets
-the `KIZ_*` environment. Build once first:
+the `READ_WORTHY_*` environment. Build once first:
 
 ```bash
 npm install
@@ -366,7 +366,7 @@ npm run build -w mcp-server
 
 ### Kiro (recommended — this is the evaluated product)
 
-After `kiz-login` has saved your credentials, add it to `.kiro/settings/mcp.json`
+After `read-worthy-login` has saved your credentials, add it to `.kiro/settings/mcp.json`
 (project) or `~/.kiro/settings/mcp.json` (user level). No env, no token:
 
 ```json
@@ -398,9 +398,9 @@ Same shape, in `claude_desktop_config.json` (macOS:
       "command": "node",
       "args": ["/absolute/path/to/mcp-server/dist/index.js"],
       "env": {
-        "KIZ_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
-        "KIZ_COGNITO_CLIENT_ID": "<app-client-id>",
-        "KIZ_REFRESH_TOKEN": "<from kiz-login>"
+        "READ_WORTHY_API_URL": "https://<api-id>.execute-api.<region>.amazonaws.com",
+        "READ_WORTHY_COGNITO_CLIENT_ID": "<app-client-id>",
+        "READ_WORTHY_REFRESH_TOKEN": "<from read-worthy-login>"
       }
     }
   }
