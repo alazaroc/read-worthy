@@ -7,9 +7,9 @@ tools:
   - search
   - execute
 resources:
-  - file://.kiro/specs/knowledge-inbox-zero/requirements.md
-  - file://.kiro/specs/knowledge-inbox-zero/design.md
-  - file://.kiro/specs/knowledge-inbox-zero/tasks.md
+  - file://.kiro/specs/read-worthy/requirements.md
+  - file://.kiro/specs/read-worthy/design.md
+  - file://.kiro/specs/read-worthy/tasks.md
   - file://.kiro/steering/architecture-principles.md
   - file://.kiro/steering/bedrock-eu-south-2.md
   - file://.kiro/steering/conventions.md

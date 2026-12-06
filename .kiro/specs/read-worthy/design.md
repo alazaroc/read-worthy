@@ -733,7 +733,7 @@ The chosen SQS+Lambda async path is the cheapest reliable option; Step Functions
 
 _A property is a characteristic or behavior that should hold true across all valid executions of a system — essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees._
 
-These properties are derived from the acceptance-criteria prework and map onto the requirements' CP-1..CP-11 plus a few requirement-specific invariants. Each is implemented by a single property-based test (fast-check) running ≥100 iterations and tagged `Feature: knowledge-inbox-zero, Property N: <text>`.
+These properties are derived from the acceptance-criteria prework and map onto the requirements' CP-1..CP-11 plus a few requirement-specific invariants. Each is implemented by a single property-based test (fast-check) running ≥100 iterations and tagged `Feature: read-worthy, Property N: <text>`.
 
 ### Property 1: Score bounds (CP-1)
 
@@ -853,7 +853,7 @@ Dual approach: property-based tests for universal invariants, example/edge tests
 ### Property-based testing (backend)
 
 - **Library:** `fast-check` — added as a **backend dev dependency** (justified new library: it is the standard TypeScript PBT tool; we do not hand-roll property testing). Runs under the existing Jest/ts-jest setup.
-- **Configuration:** each property test runs ≥100 iterations (`fc.assert(fc.property(...), { numRuns: 100 })`), references its design property via a comment tag `Feature: knowledge-inbox-zero, Property N: <text>`, and implements exactly one property.
+- **Configuration:** each property test runs ≥100 iterations (`fc.assert(fc.property(...), { numRuns: 100 })`), references its design property via a comment tag `Feature: read-worthy, Property N: <text>`, and implements exactly one property.
 - **Generators:**
   - URLs: compose scheme (present/absent), host case, default/non-default ports, tracking + non-tracking query params in random order, fragments, trailing slashes → for Properties 2, 3, 15.
   - Concept sets: `fc.array(fc.string())` mapped through `normalizeConcepts`; plus a superset generator (base set ∪ extra) for Property 7.
