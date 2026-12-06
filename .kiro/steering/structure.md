@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "{backend/src/**,shared/src/**,infra/cdk/lib/**,frontend/src/lib/**}"
+fileMatchPattern: '{backend/src/**,shared/src/**,infra/cdk/lib/**,frontend/src/lib/**}'
 ---
 
 # Dominios, modelo de datos y dónde va cada cosa

@@ -1,6 +1,6 @@
 ---
 inclusion: fileMatch
-fileMatchPattern: "{backend/src/lib/bedrock*.ts,backend/src/handlers/{analysis-worker,profile}.ts,infra/cdk/lib/{api-stack,bedrock-profile}.ts}"
+fileMatchPattern: '{backend/src/lib/bedrock*.ts,backend/src/handlers/{analysis-worker,profile}.ts,infra/cdk/lib/{api-stack,bedrock-profile}.ts}'
 ---
 
 # Bedrock en eu-south-2 (gotchas que causaron bugs reales)
