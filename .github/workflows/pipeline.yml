@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "Environment to deploy (test is manual only)"
+        description: "Environment to deploy (test also deploys on push to develop)"
         type: choice
         options: [test, prod]
         default: test
@@ -112,13 +112,13 @@ jobs:
           CDK_DEFAULT_REGION: "eu-west-1"
 
   # ─────────────────────────────────────────────────────────────
-  # CD · Deploy to TEST (manual only: workflow_dispatch, environment=test)
+  # CD · Deploy to TEST (push to develop, or manual: workflow_dispatch with environment=test)
   # ─────────────────────────────────────────────────────────────
   deploy-test:
     name: Deploy (test)
     runs-on: ubuntu-latest
     needs: [build]
-    if: github.event_name == 'workflow_dispatch' && inputs.environment == 'test'
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/develop') || (github.event_name == 'workflow_dispatch' && inputs.environment == 'test')
     environment:
       name: test
     env:
