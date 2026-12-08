@@ -2,7 +2,7 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [main, develop, "feature/**"]
+    branches: [main, develop]
     # Skip CI/CD when a push touches ONLY docs. If a push also changes code,
     # all paths must match for it to be ignored, so mixed commits still run.
     paths-ignore:
