@@ -46,6 +46,11 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Delete leftovers of earlier runs that were killed. Only dirs older than 2 h, so a push
+# running in parallel is never touched.
+find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'pre-push.*' -mmin +120 -exec rm -rf {} + 2>/dev/null || true
+git -C "$repo" worktree prune
+
 for sha in $shas; do
   short=$(git rev-parse --short "$sha")
   echo "pre-push: checking $short in a clean worktree"
