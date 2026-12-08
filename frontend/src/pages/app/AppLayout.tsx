@@ -142,7 +142,7 @@ export default function AppLayout() {
   const locked = notConfigured; // hide nav links while onboarding
 
   return (
-    <div className="flex min-h-dvh flex-col bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
+    <div className="flex min-h-dvh flex-col bg-gray-50 pb-[calc(4rem+max(0.25rem,calc(env(safe-area-inset-bottom)-1rem)))] md:pb-0">
       <header className="app-header sticky top-0 z-30 border-b border-gray-200 bg-white">
         <div className="app-shell-width flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -281,7 +281,7 @@ export default function AppLayout() {
       {!locked && (
         <nav
           aria-label="Primary"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white pb-[max(0.25rem,calc(env(safe-area-inset-bottom)-1rem))] md:hidden"
         >
           <div className="grid grid-cols-4">
             {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
