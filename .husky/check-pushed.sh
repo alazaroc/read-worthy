@@ -1,20 +1,21 @@
 #!/usr/bin/env sh
 # Runs a check command against the commits being pushed, not the working tree,
-# so uncommitted or untracked files never make a push fail, and git-ignored local
-# files (env files, builds) never hide a failure that CI would hit.
+# so uncommitted or untracked files never make a push fail.
 # Usage (from .husky/pre-push): sh .husky/check-pushed.sh npm run quality:check
 #
-# Always runs in a temporary worktree outside the repo (same as a CI checkout), with
-# node_modules cloned copy-on-write (APFS/reflink, no extra disk).
+# Clean working tree: the check runs in place (no extra cost).
+# Local changes: the pushed commit is checked out in a temporary worktree outside
+# the repo, with node_modules cloned copy-on-write (APFS/reflink, no extra disk).
 set -eu
 
 ZERO_SHA=0000000000000000000000000000000000000000
 repo=$(git rev-parse --show-toplevel)
+head_sha=$(git rev-parse HEAD)
 
 # git passes "<local ref> <local sha> <remote ref> <remote sha>" per pushed ref on stdin.
 shas=""
 if [ -t 0 ]; then
-  shas=$(git rev-parse HEAD)
+  shas=$head_sha
 else
   while read -r _local_ref local_sha _remote_ref _remote_sha; do
     [ "$local_sha" = "$ZERO_SHA" ] && continue # branch deletion: nothing to check
@@ -53,7 +54,12 @@ git -C "$repo" worktree prune
 
 for sha in $shas; do
   short=$(git rev-parse --short "$sha")
-  echo "pre-push: checking $short in a clean worktree"
+  if [ "$sha" = "$head_sha" ] && [ -z "$(git status --porcelain)" ]; then
+    echo "pre-push: checking $short (working tree is clean)"
+    (cd "$repo" && "$@")
+    continue
+  fi
+  echo "pre-push: checking $short in a temporary worktree (local changes are ignored)"
   worktree=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX")
   git -C "$repo" worktree add --detach --quiet "$worktree" "$sha"
   copy_node_modules "$worktree"
