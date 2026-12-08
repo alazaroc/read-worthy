@@ -22,7 +22,7 @@ export default function GoogleSignIn({
   if (!isGoogleSsoEnabled) return null;
 
   const divider = (
-    <div className="my-5 flex items-center gap-3 text-xs text-gray-400">
+    <div className="my-5 flex items-center gap-3 text-sm text-gray-500">
       <span className="h-px flex-1 bg-gray-200" />
       or
       <span className="h-px flex-1 bg-gray-200" />
@@ -35,7 +35,7 @@ export default function GoogleSignIn({
       <button
         type="button"
         onClick={() => void signInWithRedirect({ provider: 'Google' })}
-        className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+        className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-gray-300 bg-white min-h-11 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
       >
         <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
           <path

@@ -177,7 +177,7 @@ export default function LoginPage() {
     <div className="flex min-h-dvh items-center justify-center bg-gray-50 px-4 py-12 safe-pt safe-pb">
       <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 shadow-sm sm:p-10">
         <div className="mb-8 flex flex-col items-center text-center">
-          <img src="/logo.svg" alt="" className="h-14 w-14" />
+          <img src="/logo.svg" alt="" width={56} height={56} className="h-14 w-14" />
           <h1 className="mt-4 text-2xl font-semibold text-gray-900">Read Worthy</h1>
           <p className="mt-1 text-sm text-gray-500">Welcome back — sign in to continue</p>
         </div>
@@ -219,7 +219,7 @@ export default function LoginPage() {
                 type="button"
                 onClick={() => void onForgotPassword()}
                 disabled={loading}
-                className="text-sm font-medium text-indigo-600 hover:underline disabled:opacity-50"
+                className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-indigo-600 hover:underline disabled:opacity-50"
               >
                 Forgot your password?
               </button>
@@ -228,7 +228,10 @@ export default function LoginPage() {
             <SubmitBtn loading={loading}>Sign in</SubmitBtn>
             <p className="text-center text-sm text-gray-500">
               No account yet?{' '}
-              <Link to="/signup" className="font-medium text-indigo-600 hover:underline">
+              <Link
+                to="/signup"
+                className="inline-flex min-h-11 items-center font-medium text-indigo-600 hover:underline"
+              >
                 Sign up
               </Link>
             </p>
@@ -310,7 +313,10 @@ export default function LoginPage() {
         )}
 
         <p className="mt-8 border-t border-gray-100 pt-5 text-center text-sm">
-          <Link to="/" className="font-medium text-gray-500 hover:text-indigo-600 hover:underline">
+          <Link
+            to="/"
+            className="inline-flex min-h-11 items-center font-medium text-gray-500 hover:text-indigo-600 hover:underline"
+          >
             ← Back to home
           </Link>
         </p>
@@ -333,7 +339,7 @@ function SubmitBtn({ loading, children }: { loading: boolean; children: React.Re
     <button
       type="submit"
       disabled={loading}
-      className="w-full rounded bg-indigo-600 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+      className="min-h-11 w-full cursor-pointer rounded bg-indigo-600 py-2 font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
     >
       {loading ? 'Working…' : children}
     </button>

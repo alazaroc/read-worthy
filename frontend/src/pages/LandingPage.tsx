@@ -31,10 +31,10 @@ export default function LandingPage() {
     <div className="min-h-dvh bg-white text-gray-900">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-4 py-5">
         <div className="flex items-center gap-2 font-semibold">
-          <img src="/logo.svg" alt="" className="h-7 w-7" />
+          <img src="/logo.svg" alt="" width={28} height={28} className="h-7 w-7" />
           Read Worthy
         </div>
-        <div className="flex items-center gap-4 text-sm">
+        <div className="flex items-center gap-2 text-sm">
           <a
             href={GITHUB_URL}
             target="_blank"
@@ -45,12 +45,15 @@ export default function LandingPage() {
             <GithubIcon className="h-4 w-4" />
             GitHub
           </a>
-          <Link to="/login" className="text-gray-600 hover:text-gray-900">
+          <Link
+            to="/login"
+            className="inline-flex min-h-11 items-center px-2 text-gray-600 hover:text-gray-900"
+          >
             Sign in
           </Link>
           <Link
             to="/signup"
-            className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700"
+            className="inline-flex min-h-11 items-center rounded bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-700"
           >
             Sign up
           </Link>
@@ -91,11 +94,13 @@ export default function LandingPage() {
         <section className="mx-auto max-w-4xl px-4 pb-16">
           <img
             src="/screenshot-library.png"
+            width={2880}
+            height={1432}
             alt="Read Worthy library: your links scored and sorted most valuable first, each with a verdict, a short reason and a Priority score, plus an honest no-full-read summary."
             className="w-full rounded-2xl border border-gray-200 shadow-xl shadow-indigo-100/50"
             loading="lazy"
           />
-          <p className="mt-3 text-center text-xs text-gray-400">
+          <p className="mt-3 text-center text-sm text-gray-500">
             Paste a messy pile of links — get a verdict on each.
           </p>
         </section>
@@ -155,11 +160,13 @@ export default function LandingPage() {
 
             <img
               src="/screenshot-document-detail.png"
+              width={2868}
+              height={1434}
               alt="A document detail view: the written 'why this recommendation', in your own language, with the recommendation state and quick actions."
               className="mt-10 w-full rounded-2xl border border-gray-200 shadow-xl shadow-indigo-100/50"
               loading="lazy"
             />
-            <p className="mt-3 text-center text-xs text-gray-400">
+            <p className="mt-3 text-center text-sm text-gray-500">
               Every document opens to a written &ldquo;why this recommendation&rdquo; — in your
               profile&apos;s language.
             </p>
@@ -195,7 +202,7 @@ export default function LandingPage() {
           <div className="rounded-2xl border border-gray-200 bg-gradient-to-br from-gray-50 to-white p-8 sm:p-10">
             <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="max-w-xl">
-                <div className="inline-flex items-center gap-2 rounded-full bg-gray-900 px-3 py-1 text-xs font-medium text-white">
+                <div className="inline-flex items-center gap-2 rounded-full bg-gray-900 px-3 py-1 text-sm font-medium text-white">
                   <Server className="h-3.5 w-3.5" />
                   Open source · MIT
                 </div>
@@ -257,7 +264,7 @@ export default function LandingPage() {
             href={GITHUB_URL}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 hover:text-gray-900"
+            className="inline-flex min-h-11 items-center gap-1.5 hover:text-gray-900"
           >
             <GithubIcon className="h-4 w-4" /> Source on GitHub
           </a>
