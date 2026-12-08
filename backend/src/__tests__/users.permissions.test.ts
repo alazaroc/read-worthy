@@ -158,4 +158,39 @@ describe('users handler — permissions', () => {
     expect(command).toBeInstanceOf(AdminDeleteUserCommand);
     expect(command.input.Username).toBe('bob');
   });
+
+  describe('Cognito errors', () => {
+    const cognitoError = (name: string) => Object.assign(new Error(name), { name });
+
+    it('answers 409 when creating a user whose email already exists', async () => {
+      authAs('ADMIN');
+      cognitoSend.mockRejectedValueOnce(cognitoError('UsernameExistsException'));
+
+      const res = await handler(
+        event('POST', { body: { email: 'dup@test.dev', password: 'longenough1', role: 'USER' } })
+      );
+
+      expect(res.statusCode).toBe(409);
+    });
+
+    it('answers 404 when deleting or updating a user that does not exist', async () => {
+      authAs('ADMIN');
+      cognitoSend.mockRejectedValue(cognitoError('UserNotFoundException'));
+
+      const del = await handler(event('DELETE', { username: 'ghost' }));
+      const put = await handler(event('PUT', { username: 'ghost', body: { role: 'USER' } }));
+
+      expect(del.statusCode).toBe(404);
+      expect(put.statusCode).toBe(404);
+    });
+
+    it('still answers 500 for an unexpected Cognito failure', async () => {
+      authAs('ADMIN');
+      cognitoSend.mockRejectedValueOnce(cognitoError('InternalErrorException'));
+
+      const res = await handler(event('DELETE', { username: 'bob' }));
+
+      expect(res.statusCode).toBe(500);
+    });
+  });
 });

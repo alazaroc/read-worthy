@@ -16,7 +16,16 @@ import {
   type AdminUserSummary,
 } from '@app/shared';
 import { authenticate, parseBody } from '../lib/handler-utils.js';
-import { badRequest, created, forbidden, noContent, ok, serverError } from '../lib/response.js';
+import {
+  badRequest,
+  conflict,
+  created,
+  forbidden,
+  noContent,
+  notFound,
+  ok,
+  serverError,
+} from '../lib/response.js';
 
 const cognito = new CognitoIdentityProviderClient({});
 const USER_POOL_ID = process.env.COGNITO_USER_POOL_ID!;
@@ -46,13 +55,16 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
     // The remaining operations are administrative.
     if (auth.ctx.role !== ROLES.ADMIN) return forbidden();
 
-    if (method === 'GET' && !username) return listUsers();
-    if (method === 'POST' && !username) return createUser(event);
-    if (method === 'PUT' && username) return updateUser(event, username);
-    if (method === 'DELETE' && username) return deleteUser(username);
+    if (method === 'GET' && !username) return await listUsers();
+    if (method === 'POST' && !username) return await createUser(event);
+    if (method === 'PUT' && username) return await updateUser(event, username);
+    if (method === 'DELETE' && username) return await deleteUser(username);
 
     return badRequest('Unrecognized route');
   } catch (err) {
+    const name = err instanceof Error ? err.name : '';
+    if (name === 'UsernameExistsException') return conflict('User already exists');
+    if (name === 'UserNotFoundException') return notFound('User');
     return serverError(err);
   }
 };

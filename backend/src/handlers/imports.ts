@@ -139,9 +139,9 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
     const method = event.httpMethod;
     const batchId = event.pathParameters?.batchId;
 
-    if (method === 'POST' && !batchId) return createBatch(event);
-    if (method === 'GET' && batchId) return getBatch(event);
-    if (method === 'GET' && !batchId) return listBatches(event);
+    if (method === 'POST' && !batchId) return await createBatch(event);
+    if (method === 'GET' && batchId) return await getBatch(event);
+    if (method === 'GET' && !batchId) return await listBatches(event);
 
     return badRequest('Unrecognized route');
   } catch (err) {

@@ -33,10 +33,10 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
     const isImport = path.endsWith('/profile/import');
     const isSync = path.endsWith('/profile/sync');
 
-    if (method === 'POST' && isImport) return importProfile(event);
-    if (method === 'POST' && isSync) return syncProfile(event);
-    if (method === 'GET') return getProfile(event);
-    if (method === 'PUT') return putProfile(event);
+    if (method === 'POST' && isImport) return await importProfile(event);
+    if (method === 'POST' && isSync) return await syncProfile(event);
+    if (method === 'GET') return await getProfile(event);
+    if (method === 'PUT') return await putProfile(event);
 
     return badRequest('Unrecognized route');
   } catch (err) {

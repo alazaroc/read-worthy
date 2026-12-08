@@ -69,12 +69,12 @@ export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayPr
     const isReanalyzeAll =
       event.resource?.endsWith('/reanalyze-all') || event.path?.endsWith('/reanalyze-all');
 
-    if (method === 'POST' && isReanalyzeAll) return reanalyzeMany(event);
-    if (method === 'POST' && documentId && isReanalyze) return reanalyzeDocument(event);
-    if (method === 'GET' && !documentId) return listDocuments(event);
-    if (method === 'GET' && documentId) return getDocument(event);
-    if (method === 'PATCH' && documentId) return patchDocument(event);
-    if (method === 'DELETE' && documentId) return deleteDocument(event);
+    if (method === 'POST' && isReanalyzeAll) return await reanalyzeMany(event);
+    if (method === 'POST' && documentId && isReanalyze) return await reanalyzeDocument(event);
+    if (method === 'GET' && !documentId) return await listDocuments(event);
+    if (method === 'GET' && documentId) return await getDocument(event);
+    if (method === 'PATCH' && documentId) return await patchDocument(event);
+    if (method === 'DELETE' && documentId) return await deleteDocument(event);
 
     return badRequest('Unrecognized route');
   } catch (err) {
