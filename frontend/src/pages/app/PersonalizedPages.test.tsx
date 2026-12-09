@@ -53,11 +53,23 @@ function renderPage(page: ReactNode) {
   return render(<MemoryRouter>{page}</MemoryRouter>);
 }
 
+function routeGet(
+  library: LibraryResponse,
+  focus: unknown = { goals: [], activeGoalId: null },
+  recs?: unknown
+) {
+  mockGet.mockImplementation((path: string) => {
+    if (path.startsWith('/focus/recommendations')) return Promise.resolve(recs);
+    if (path.startsWith('/focus')) return Promise.resolve(focus);
+    return Promise.resolve(library);
+  });
+}
+
 describe('FocusPage', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('starts with one recommendation and keeps the rest as a summary', async () => {
-    mockGet.mockResolvedValueOnce(
+    routeGet(
       response([
         doc({
           documentId: 'read',
@@ -90,12 +102,60 @@ describe('FocusPage', () => {
   });
 
   it('shows a useful empty state before the first import', async () => {
-    mockGet.mockResolvedValueOnce(response([]));
+    routeGet(response([]));
 
     renderPage(<FocusPage />);
 
     expect(await screen.findByText('What deserves your attention?')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /add your first links/i })).toBeInTheDocument();
+  });
+
+  it('re-ranks for the active goal and shows why a generally skipped link now matters', async () => {
+    const goal = {
+      goalId: 'g1',
+      text: 'Anthropic certifications',
+      keywords: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      lastUsedAt: '2026-01-01T00:00:00.000Z',
+    };
+    routeGet(
+      response([
+        doc({ documentId: 'general', metadata: { title: 'General favorite' } }),
+        doc({
+          documentId: 'cert',
+          recommendationState: 'SKIP',
+          metadata: { title: 'Claude exam guide' },
+          scores: { relevance: 5, novelty: 90, redundancy: 0, freshness: 50, mkv: 20 },
+        }),
+      ]),
+      { goals: [goal], activeGoalId: 'g1' },
+      {
+        goal,
+        excluded: { archived: 0, knownOrRead: 0, notAnalyzed: 0, unrelated: 1 },
+        items: [
+          {
+            documentId: 'cert',
+            globalState: 'SKIP',
+            globalPriority: 20,
+            contextualState: 'READ',
+            contextualPriority: 80,
+            goalRelevance: 90,
+            change: 'promoted',
+            reason: 'Ranked lower in general, but it matches this goal on anthropic.',
+            matchedTerms: ['anthropic'],
+          },
+        ],
+      }
+    );
+
+    renderPage(<FocusPage />);
+
+    expect(await screen.findByText('Claude exam guide')).toBeInTheDocument();
+    expect(screen.getByText(/matches this goal on anthropic/i)).toBeInTheDocument();
+    expect(screen.getByText('General: Skip')).toBeInTheDocument();
+    expect(screen.queryByText('General favorite')).not.toBeInTheDocument();
+    expect(screen.getByText('What do you want to learn now?')).toBeInTheDocument();
   });
 });
 

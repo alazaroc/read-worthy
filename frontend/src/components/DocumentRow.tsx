@@ -6,7 +6,9 @@ import {
   ArchiveRestore,
   BookOpen,
   Clock,
+  ChevronDown,
   ExternalLink,
+  Target,
   MoreHorizontal,
   RefreshCw,
   Star,
@@ -16,6 +18,7 @@ import {
   FAVORITE_LABEL,
   KNOWLEDGE_SIGNAL_LABEL,
   RECOMMENDATION_LABEL,
+  type ContextualChange,
   type KnowledgeDocument,
   type RecommendationState,
 } from '@app/shared';
@@ -60,21 +63,26 @@ export function failureHint(reason?: string): string {
 }
 
 function PriorityBadge({ value }: { value: number }) {
-  const tone =
+  const [label, tone] =
     value >= 67
-      ? 'bg-green-100 text-green-800'
+      ? ['High priority', 'bg-green-100 text-green-800']
       : value >= 34
-        ? 'bg-amber-100 text-amber-800'
-        : 'bg-gray-100 text-gray-600';
+        ? ['Medium priority', 'bg-amber-100 text-amber-800']
+        : ['Low priority', 'bg-gray-100 text-gray-600'];
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}
-      title="Priority combines relevance, novelty and non-redundancy. Freshness is a separate signal."
+      title={`General priority ${value}/100: how much this adds to what you know and care about, regardless of your current goal.`}
     >
-      <span className="text-[0.65rem] font-bold uppercase tracking-wide opacity-70">Priority</span>
-      {value}
+      {label}
     </span>
   );
+}
+
+/** First sentence of the AI explanation: the one-line "why". */
+function firstSentence(text: string): string {
+  const match = text.match(/^.*?[.!?](?=\s|$)/s);
+  return (match ? match[0] : text).trim();
 }
 
 function MoreMenu({
@@ -178,10 +186,13 @@ export default function DocumentRow({
   onToggleArchive,
   onReanalyze,
   onDelete,
+  contextual,
 }: {
   doc: KnowledgeDocument;
   busy?: boolean;
   fullText?: boolean;
+  /** Recommendation for the active learning goal (independent from the global verdict). */
+  contextual?: { state: RecommendationState; reason: string; change: ContextualChange };
   onOpen?: () => void;
   onToggleFavorite: () => void;
   onToggleArchive: () => void;
@@ -201,6 +212,7 @@ export default function DocumentRow({
       ? STATE_STYLES[state].accent
       : 'border-l-gray-200';
   const detailPath = `/app/library/${doc.documentId}`;
+  const [expanded, setExpanded] = useState(false);
   const location = useLocation();
   const from = `${location.pathname}${location.search}`;
 
@@ -242,9 +254,14 @@ export default function DocumentRow({
         <div className="flex shrink-0 flex-col items-end gap-1">
           {state && (
             <span
-              className={`rounded-md px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide sm:px-2.5 sm:py-1 sm:text-xs ${STATE_STYLES[state].badge}`}
+              className={`rounded-md px-2 py-0.5 text-[0.65rem] font-bold uppercase tracking-wide sm:px-2.5 sm:py-1 sm:text-xs ${STATE_STYLES[contextual?.state ?? state].badge}`}
             >
-              {RECOMMENDATION_LABEL[state]}
+              {RECOMMENDATION_LABEL[contextual?.state ?? state]}
+            </span>
+          )}
+          {state && contextual && contextual.state !== state && (
+            <span className="text-[0.65rem] text-gray-400">
+              General: {RECOMMENDATION_LABEL[state]}
             </span>
           )}
           {doc.starred && (
@@ -282,28 +299,51 @@ export default function DocumentRow({
           </p>
         ) : (
           <>
+            {contextual ? (
+              <p className="flex items-start gap-1.5 text-sm leading-snug text-indigo-800">
+                <Target className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{contextual.reason}</span>
+              </p>
+            ) : (
+              doc.explanation && (
+                <p className="text-sm leading-snug text-indigo-800">
+                  <span className="font-semibold">Why: </span>
+                  {firstSentence(doc.explanation)}
+                </p>
+              )
+            )}
             {doc.extraction?.summary && (
               <p
-                className={`text-sm leading-relaxed text-gray-700 ${fullText ? '' : 'line-clamp-3'}`}
+                className={`mt-1.5 text-sm leading-relaxed text-gray-600 ${
+                  fullText || expanded ? '' : 'line-clamp-2'
+                }`}
               >
                 {doc.extraction.summary}
               </p>
             )}
-            {doc.explanation && (
-              <p
-                className={`leading-relaxed text-gray-500 ${fullText ? '' : 'line-clamp-2'} ${
-                  doc.extraction?.summary ? 'mt-1.5 text-xs' : 'text-sm'
-                }`}
-              >
-                {doc.extraction?.summary && (
-                  <span className="font-semibold text-indigo-600">For you: </span>
-                )}
+            {(fullText || expanded) && doc.explanation && (
+              <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
+                <span className="font-semibold text-indigo-600">For you: </span>
                 {doc.explanation}
               </p>
             )}
           </>
         )}
       </Link>
+
+      {!failed && !fullText && (doc.explanation || doc.extraction?.summary) && (
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="mt-1 inline-flex cursor-pointer items-center gap-0.5 text-xs font-medium text-gray-500 hover:text-indigo-700"
+        >
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+          />
+          {expanded ? 'Less' : 'Details'}
+        </button>
+      )}
 
       <div className="mt-3 flex items-center justify-between gap-3">
         {priority !== null ? <PriorityBadge value={priority} /> : <span />}

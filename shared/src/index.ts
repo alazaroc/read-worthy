@@ -7,3 +7,4 @@ export * from './sha256.js';
 export * from './recommendation-labels.js';
 export * from './attention.js';
 export * from './digest.js';
+export * from './focus.js';

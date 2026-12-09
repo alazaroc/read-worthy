@@ -276,6 +276,23 @@ export class ApiStack extends cdk.Stack {
     route([M.GET, M.PATCH, M.DELETE], '/documents/{documentId}', documentsFn);
     route([M.POST], '/documents/{documentId}/reanalyze', documentsFn);
 
+    // ── Focus (learning goals + contextual recommendations) ──────────────────
+    // Goals live in the users table (FOCUS#<sub>); one Bedrock call per created
+    // or edited goal expands keywords, recommendations are deterministic.
+    const focusFn = fn('FocusFn', 'focus.ts', {
+      BEDROCK_MODEL_ID,
+      BEDROCK_INFERENCE_PROFILE_ARN: bedrockProfile.arn,
+    });
+    tables.users.grantReadWriteData(focusFn);
+    tables.documents.grantReadData(focusFn);
+    grantQueryIndexes(focusFn, tableNames.documents); // GSI byOwner
+    focusFn.addToRolePolicy(bedrockInvokePolicy());
+    route([M.GET], '/focus', focusFn);
+    route([M.POST], '/focus/goals', focusFn);
+    route([M.PATCH, M.DELETE], '/focus/goals/{goalId}', focusFn);
+    route([M.PUT], '/focus/active', focusFn);
+    route([M.GET], '/focus/recommendations', focusFn);
+
     // ── Analysis worker (SQS-triggered; the ONLY Bedrock/S3 component) ────────
     // Not built via the `fn` helper: it needs a 120s per-document budget
     // (Req 3.9), more memory, reserved concurrency, and no API route — it is

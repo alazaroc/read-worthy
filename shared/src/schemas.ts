@@ -196,6 +196,17 @@ export const profileSyncSchema = z.object({
     .optional(),
 });
 
+// ---------- Current focus / learning goals ----------
+export const goalTextSchema = z.object({
+  text: z
+    .string()
+    .transform((s) => s.trim().replace(/\s+/g, ' '))
+    .refine((s) => s.length >= 2, { message: 'Describe what you want to learn' })
+    .refine((s) => s.length <= 200, { message: 'At most 200 characters' }),
+});
+
+export const activeGoalSchema = z.object({ goalId: z.string().min(1).max(64).nullable() });
+
 // Inferred types
 export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
 export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserSchema>;

@@ -5,15 +5,39 @@ import {
   FAVORITES_LABEL,
   RECOMMENDATION_LABEL,
   summarizeAttention,
+  type ContextualItem,
+  type FocusState,
   type KnowledgeDocument,
 } from '@app/shared';
 import { useAuth } from '../../context/AuthContext';
 import DocumentRow from '../../components/DocumentRow';
+import FocusGoalBar from '../../components/FocusGoalBar';
 import { fetchAllDocuments } from '../../lib/documents';
 import { useDocumentActions } from '../../lib/useDocumentActions';
+import {
+  createGoal,
+  deleteGoal,
+  editGoal,
+  fetchFocus,
+  fetchGoalRecommendations,
+  setActiveGoal,
+  type GoalRecommendations,
+} from '../../lib/focus';
+
+const NO_FOCUS: FocusState = { goals: [], activeGoalId: null };
+const MAX_ALSO_WORTH_A_LOOK = 4;
+
+interface RankedDocument {
+  doc: KnowledgeDocument;
+  contextual?: ContextualItem;
+}
 
 function byPriority(a: KnowledgeDocument, b: KnowledgeDocument): number {
   return (b.scores?.mkv ?? -1) - (a.scores?.mkv ?? -1);
+}
+
+function contextualProp(item?: ContextualItem) {
+  return item && { state: item.contextualState, reason: item.reason, change: item.change };
 }
 
 export default function FocusPage() {
@@ -41,22 +65,78 @@ export default function FocusPage() {
 
   const actions = useDocumentActions(setDocuments, load);
 
-  const candidates = useMemo(
-    () =>
-      documents
-        .filter(
-          (doc) =>
-            !doc.archived &&
-            !doc.degraded &&
-            !doc.knowledgeSignal &&
-            (doc.recommendationState === 'READ' || doc.recommendationState === 'SKIM')
-        )
-        .sort(byPriority),
-    [documents]
-  );
+  const [focus, setFocus] = useState<FocusState>(NO_FOCUS);
+  const [focusBusy, setFocusBusy] = useState(false);
+  const [focusError, setFocusError] = useState('');
+  const [goalRecs, setGoalRecs] = useState<GoalRecommendations | null>(null);
 
-  const [top, ...rest] = candidates;
-  const alsoWorthALook = rest.slice(0, 4);
+  useEffect(() => {
+    // The focus is optional: if it cannot be read, For you works as before.
+    fetchFocus()
+      .then(setFocus)
+      .catch(() => setFocus(NO_FOCUS));
+  }, []);
+
+  useEffect(() => {
+    if (!focus.activeGoalId) {
+      setGoalRecs(null);
+      return;
+    }
+    let cancelled = false;
+    fetchGoalRecommendations(focus.activeGoalId)
+      .then((recs) => !cancelled && setGoalRecs(recs))
+      .catch((err: Error) => {
+        if (cancelled) return;
+        setGoalRecs(null);
+        setFocusError(err.message || 'Could not load recommendations for this goal.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [focus.activeGoalId, focus.goals]);
+
+  const runFocus = async (action: () => Promise<FocusState | void>) => {
+    setFocusBusy(true);
+    setFocusError('');
+    try {
+      const next = await action();
+      setFocus(next ?? (await fetchFocus()));
+    } catch (err) {
+      setFocusError((err as Error).message || 'Could not update your focus.');
+    } finally {
+      setFocusBusy(false);
+    }
+  };
+
+  const activeGoal = focus.goals.find((goal) => goal.goalId === focus.activeGoalId) ?? null;
+  const goalLoading = Boolean(activeGoal) && !goalRecs;
+
+  const candidates: RankedDocument[] = useMemo(() => {
+    if (activeGoal && goalRecs) {
+      const byId = new Map(documents.map((doc) => [doc.documentId, doc]));
+      return goalRecs.items
+        .filter((item) => item.contextualState !== 'SKIP')
+        .flatMap((item) => {
+          const doc = byId.get(item.documentId);
+          return doc && !doc.archived && !doc.knowledgeSignal ? [{ doc, contextual: item }] : [];
+        });
+    }
+    return documents
+      .filter(
+        (doc) =>
+          !doc.archived &&
+          !doc.degraded &&
+          !doc.knowledgeSignal &&
+          (doc.recommendationState === 'READ' || doc.recommendationState === 'SKIM')
+      )
+      .sort(byPriority)
+      .map((doc) => ({ doc }));
+  }, [documents, activeGoal, goalRecs]);
+
+  const [topEntry, ...rest] = candidates;
+  const top = topEntry?.doc;
+  const alsoWorthALook = rest.slice(0, MAX_ALSO_WORTH_A_LOOK);
+  const promotedCount = goalRecs?.items.filter((item) => item.change === 'promoted').length ?? 0;
   const attention = useMemo(() => {
     const active = documents.filter((doc) => !doc.archived && !doc.degraded);
     return summarizeAttention({
@@ -129,7 +209,19 @@ export default function FocusPage() {
         </Link>
       </div>
 
-      {top ? (
+      <FocusGoalBar
+        focus={focus}
+        busy={focusBusy}
+        error={focusError}
+        onCreate={(text) => runFocus(() => createGoal(text))}
+        onSelect={(goalId) => runFocus(() => setActiveGoal(goalId))}
+        onEdit={(goalId, text) => runFocus(() => editGoal(goalId, text))}
+        onDelete={(goalId) => runFocus(() => deleteGoal(goalId).then(() => undefined))}
+      />
+
+      {goalLoading && <div className="h-32 animate-pulse rounded-xl bg-gray-100" />}
+
+      {!goalLoading && top ? (
         <section aria-labelledby="start-here">
           <div className="mb-2 flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-indigo-600" />
@@ -140,12 +232,17 @@ export default function FocusPage() {
               Start here
             </h2>
             <span className="text-xs text-gray-400">
-              {RECOMMENDATION_LABEL[top.recommendationState ?? 'READ']} · Priority{' '}
-              {top.scores?.mkv ?? '—'}
+              {
+                RECOMMENDATION_LABEL[
+                  topEntry.contextual?.contextualState ?? top.recommendationState ?? 'READ'
+                ]
+              }
+              {activeGoal ? ' for your goal' : ''}
             </span>
           </div>
           <DocumentRow
             doc={top}
+            contextual={contextualProp(topEntry.contextual)}
             busy={actions.busyId === top.documentId}
             fullText
             onToggleFavorite={() => void actions.toggleFavorite(top)}
@@ -154,6 +251,19 @@ export default function FocusPage() {
             onDelete={() => void actions.remove(top)}
           />
         </section>
+      ) : goalLoading ? null : activeGoal ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-6 text-center">
+          <h2 className="text-base font-semibold text-gray-900">
+            Nothing in your library matches &ldquo;{activeGoal.text}&rdquo; yet
+          </h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Add links about it, or try different words. Archived and already-known links are never
+            brought back for a goal.
+          </p>
+          <Link to="/app/add" className="mt-3 inline-block text-sm font-medium text-indigo-600">
+            Add links
+          </Link>
+        </div>
       ) : (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-center">
           <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-600" />
@@ -171,10 +281,11 @@ export default function FocusPage() {
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-gray-900">Also worth a look</h2>
           <ul className="space-y-2">
-            {alsoWorthALook.map((doc) => (
+            {alsoWorthALook.map(({ doc, contextual }) => (
               <li key={doc.documentId}>
                 <DocumentRow
                   doc={doc}
+                  contextual={contextualProp(contextual)}
                   busy={actions.busyId === doc.documentId}
                   onToggleFavorite={() => void actions.toggleFavorite(doc)}
                   onToggleArchive={() => void actions.toggleArchive(doc)}
@@ -186,6 +297,35 @@ export default function FocusPage() {
           </ul>
         </section>
       )}
+
+      {activeGoal && promotedCount > 0 && (
+        <p className="text-xs text-gray-500">
+          {promotedCount} link{promotedCount === 1 ? ' was' : 's were'} ranked lower in your general
+          ranking but matter for this goal. Nothing in your profile or general scores changed.
+        </p>
+      )}
+
+      <details className="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-600">
+        <summary className="cursor-pointer font-medium text-gray-900">
+          How does For you work?
+        </summary>
+        <div className="mt-2 space-y-2">
+          <p>
+            <strong>General ranking.</strong> Each link is scored against your profile: how much it
+            matches your interests, how much of it is new to you, and how much you already know. The
+            result is shown as high, medium or low priority.
+          </p>
+          <p>
+            <strong>Your current goal.</strong> When you set what you want to learn now, links are
+            re-ranked for that goal only. A link you would normally skip can become worth reading
+            because it covers exactly what you are studying, and the card says why.
+          </p>
+          <p>
+            Archived links and links you marked as read or known are never brought back. Opening a
+            link does not count as reading it.
+          </p>
+        </div>
+      </details>
 
       {attention.total > 0 && (
         <section className="rounded-lg border border-gray-200 bg-white p-4">
