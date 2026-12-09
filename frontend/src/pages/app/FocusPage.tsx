@@ -27,6 +27,7 @@ import { createPlan } from '../../lib/plans';
 
 const NO_FOCUS: FocusState = { goals: [], activeGoalId: null };
 const MAX_ALSO_WORTH_A_LOOK = 4;
+const MAX_PARTIAL_MATCHES = 8;
 
 interface RankedDocument {
   doc: KnowledgeDocument;
@@ -143,6 +144,17 @@ export default function FocusPage() {
   const [topEntry, ...rest] = candidates;
   const top = topEntry?.doc;
   const alsoWorthALook = rest.slice(0, MAX_ALSO_WORTH_A_LOOK);
+  const partialMatches: RankedDocument[] = useMemo(() => {
+    if (!activeGoal || !goalRecs) return [];
+    const byId = new Map(documents.map((doc) => [doc.documentId, doc]));
+    return (goalRecs.partial ?? [])
+      .filter((item) => item.contextualState !== 'SKIP')
+      .flatMap((item) => {
+        const doc = byId.get(item.documentId);
+        return doc && !doc.archived && !doc.knowledgeSignal ? [{ doc, contextual: item }] : [];
+      })
+      .slice(0, MAX_PARTIAL_MATCHES);
+  }, [documents, activeGoal, goalRecs]);
   const promotedCount = goalRecs?.items.filter((item) => item.change === 'promoted').length ?? 0;
   const attention = useMemo(() => {
     const active = documents.filter((doc) => !doc.archived && !doc.degraded);
@@ -318,6 +330,33 @@ export default function FocusPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {partialMatches.length > 0 && (
+        <details className="rounded-lg border border-gray-200 bg-white p-3">
+          <summary className="cursor-pointer text-sm font-medium text-gray-800">
+            Partial matches ({partialMatches.length})
+            <span className="ml-1 font-normal text-gray-500">
+              cover only part of &ldquo;{activeGoal?.text}&rdquo;
+            </span>
+          </summary>
+          <ul className="mt-3 space-y-2">
+            {partialMatches.map(({ doc, contextual }) => (
+              <li key={doc.documentId}>
+                <DocumentRow
+                  doc={doc}
+                  contextual={contextualProp(contextual)}
+                  busy={actions.busyId === doc.documentId}
+                  onToggleFavorite={() => void actions.toggleFavorite(doc)}
+                  onToggleArchive={() => void actions.toggleArchive(doc)}
+                  onKnowledge={(signal) => void actions.toggleKnowledge(doc, signal)}
+                  onReanalyze={() => void actions.reanalyze(doc)}
+                  onDelete={() => void actions.remove(doc)}
+                />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {activeGoal && promotedCount > 0 && (

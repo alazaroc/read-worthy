@@ -105,7 +105,7 @@ describe('buildPlan', () => {
   });
 
   it('reports gaps as inferences, without inventing a syllabus', () => {
-    expect(plan.gaps.join(' ')).toMatch(/Only 2 saved links/);
+    expect(plan.gaps.join(' ')).toMatch(/Only 2 saved links match/);
     const noIntro = buildPlan(
       [
         library[0],

@@ -191,7 +191,7 @@ export function buildPlan(
     gaps.push(
       items.length === 0
         ? 'No saved link matches this goal yet.'
-        : `Only ${items.length} saved link${items.length === 1 ? '' : 's'} match this goal.`
+        : `Only ${items.length} saved link${items.length === 1 ? ' matches' : 's match'} this goal.`
     );
   }
   if (items.length > 0 && !items.some((i) => i.level === 'intro') && hasAdvanced) {
@@ -202,8 +202,16 @@ export function buildPlan(
   if (items.length > 0 && !hasAdvanced && items.length >= MIN_DOCS_FOR_A_PLAN) {
     gaps.push('No advanced material for this goal in your library.');
   }
+  if (ranked.partial.length > 0) {
+    gaps.push(
+      `${ranked.partial.length} saved link${ranked.partial.length === 1 ? ' covers' : 's cover'} only part of this goal and ${ranked.partial.length === 1 ? 'is' : 'are'} not in the plan.`
+    );
+  }
   const missing = tokenize(goal.text).filter(
-    (term) => !ranked.items.some((r) => r.matchedTerms.some((m) => tokenize(m).includes(term)))
+    (term) =>
+      ![...ranked.items, ...ranked.partial].some((r) =>
+        r.matchedTerms.some((m) => tokenize(m).includes(term))
+      )
   );
   if (missing.length > 0) {
     gaps.push(`No saved link mentions: ${missing.map((t) => spelledAs(goal.text, t)).join(', ')}.`);

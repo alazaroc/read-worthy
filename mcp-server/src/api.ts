@@ -99,6 +99,8 @@ export interface ContextualItem {
 export interface GoalRecommendations {
   goal: LearningGoal;
   items: ContextualItem[];
+  /** Links that cover only part of the goal. */
+  partial?: ContextualItem[];
   excluded: Record<string, number>;
 }
 export interface TopicGroup {

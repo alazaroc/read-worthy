@@ -75,9 +75,9 @@ describe('recommendForGoal', () => {
   });
 
   it('uses expanded keywords to match different wording', () => {
-    const withoutKw = recommendForGoal([anthropicDoc], { text: 'Claude exam prep', keywords: [] });
+    const withoutKw = recommendForGoal([anthropicDoc], { text: 'Claude exam', keywords: [] });
     const withKw = recommendForGoal([anthropicDoc], {
-      text: 'Claude exam prep',
+      text: 'Claude exam',
       keywords: ['certification', 'anthropic'],
     });
     expect(withKw.items[0].goalRelevance).toBeGreaterThan(withoutKw.items[0].goalRelevance);
@@ -95,7 +95,7 @@ describe('recommendForGoal', () => {
     });
     const goal = { text: 'AWS Well-Architected', keywords: ['architecture', 'reliability'] };
     expect(recommendForGoal([generic], goal).items).toHaveLength(0);
-    // Two agreeing keywords are enough evidence.
+    // Two agreeing keywords make it a partial match, never a full one: the goal words are missing.
     const agreeing = doc('agree', {
       extraction: {
         topics: ['Architecture', 'Reliability'],
@@ -105,7 +105,9 @@ describe('recommendForGoal', () => {
         summary: '',
       },
     });
-    expect(recommendForGoal([agreeing], goal).items).toHaveLength(1);
+    const result = recommendForGoal([agreeing], goal);
+    expect(result.items).toHaveLength(0);
+    expect(result.partial).toHaveLength(1);
   });
 
   it('says which words of the goal a promoted document does not cover', () => {
@@ -118,11 +120,47 @@ describe('recommendForGoal', () => {
         summary: '',
       },
     });
-    const [item] = recommendForGoal([half], { text: 'Agentic DevOps', keywords: [] }).items;
+    const result = recommendForGoal([half], { text: 'Agentic DevOps', keywords: [] });
+    expect(result.items).toHaveLength(0);
+    const [item] = result.partial;
     expect(item.missingTerms).toEqual(['devops']);
     expect(item.reason).toMatch(/Partial match: not covered devops/);
     const [full] = recommendForGoal([anthropicDoc], { text: 'Anthropic', keywords: [] }).items;
     expect(full.missingTerms).toEqual([]);
+  });
+
+  it('needs every word of a short goal and half of a long one', () => {
+    const only = (topics: string[]) =>
+      doc('t', {
+        extraction: { topics, concepts: [], claims: [], difficulty: 'INTERMEDIATE', summary: '' },
+      });
+    const short = { text: 'Obsidian and MCP', keywords: ['obsidian plugins', 'note-taking'] };
+    expect(recommendForGoal([only(['Obsidian', 'MCP'])], short).items).toHaveLength(1);
+    // One of two words, even with agreeing keywords, is a partial match.
+    const half = recommendForGoal([only(['Obsidian', 'Obsidian Plugins', 'Note-taking'])], short);
+    expect(half.items).toHaveLength(0);
+    expect(half.partial).toHaveLength(1);
+
+    const long = { text: 'Second Brain and Universal AI Memory', keywords: [] };
+    expect(recommendForGoal([only(['Second Brain', 'Memory'])], long).items).toHaveLength(1);
+    expect(recommendForGoal([only(['Second'])], long).items).toHaveLength(0);
+  });
+
+  it('caps a partial match at SKIM and keeps it out of the main list', () => {
+    const strong = doc('p', {
+      extraction: {
+        topics: ['Agentic AI'],
+        concepts: [],
+        claims: [],
+        difficulty: 'INTRO',
+        summary: '',
+      },
+      scores: { relevance: 90, novelty: 100, redundancy: 0, freshness: 50, mkv: 90 },
+      recommendationState: 'READ',
+    });
+    const { items, partial } = recommendForGoal([strong], { text: 'Agentic DevOps', keywords: [] });
+    expect(items).toHaveLength(0);
+    expect(partial[0].contextualState).not.toBe('READ');
   });
 
   it('never resurfaces archived, known/read or failed documents', () => {

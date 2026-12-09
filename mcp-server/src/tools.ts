@@ -321,20 +321,22 @@ export async function handleContextualRecommendations(
   const goal = await resolveGoal(client, args.goal);
   if (!goal) return text('No active goal. Pass a goal or call set_current_focus first.');
   const result = await client.getContextualRecommendations(goal.goalId, args.includeArchived);
+  const summarize = (i: (typeof result.items)[number]) => ({
+    documentId: i.documentId,
+    title: i.title,
+    url: i.url,
+    recommendationForGoal: i.contextualState,
+    generalRecommendation: i.globalState,
+    change: i.change,
+    why: i.reason,
+    minutes: i.minutes,
+    archived: Boolean(i.archived),
+  });
   return text({
     goal: goal.text,
     excluded: result.excluded,
-    documents: result.items.map((i) => ({
-      documentId: i.documentId,
-      title: i.title,
-      url: i.url,
-      recommendationForGoal: i.contextualState,
-      generalRecommendation: i.globalState,
-      change: i.change,
-      why: i.reason,
-      minutes: i.minutes,
-      archived: Boolean(i.archived),
-    })),
+    documents: result.items.map(summarize),
+    partialMatches: (result.partial ?? []).map(summarize),
   });
 }
 
@@ -487,7 +489,7 @@ export const TOOL_DEFINITIONS = [
     title: 'Recommendations for the current goal',
     description:
       'Re-rank the saved links for a learning goal: includes links that are Skip in the general ' +
-      'ranking but matter for this goal, with the reason. Archived and already-read/known links are ' +
+      'ranking but matter for this goal, with the reason. Links that cover only part of a goal with several words are listed apart as partialMatches. Archived and already-read/known links are ' +
       'left out (archived ones are listed, flagged, with includeArchived). Maps to GET /focus/recommendations.',
     inputSchema: contextualRecommendationsInput,
     schema: contextualRecommendationsSchema,

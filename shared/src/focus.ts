@@ -57,6 +57,11 @@ export type GoalDocument = Pick<
 // own labels are strong; extracted concepts slightly less; summary text weakest.
 const SHORT_TERM_WEIGHT = 0.4;
 const MIN_KEYWORD_EVIDENCE_ALONE = 2;
+/** Words of at most this length ("ai") are too common to decide whether a document matches. */
+const SHORT_TERM_LENGTH = 2;
+/** Goals of up to this many significant words need ALL of them; longer goals need half. */
+const STRICT_GOAL_WORDS = 3;
+const MIN_PRESENCE_LONG_GOAL = 0.5;
 const TIER_WEIGHT = { strong: 1, concept: 0.8, summary: 0.5 } as const;
 
 interface DocTokens {
@@ -98,6 +103,8 @@ export interface GoalMatch {
   matchedTerms: string[];
   /** Words of the goal found nowhere in the document (only when the goal has 2+ words). */
   missingTerms: string[];
+  /** False when words of the goal are missing: a partial match, listed apart. */
+  complete: boolean;
 }
 
 /** The word the user typed for a (stemmed) goal token, for readable explanations. */
@@ -117,13 +124,19 @@ export function matchGoal(
   const missing: string[] = [];
 
   // Very short terms ("ai") appear in most documents of this library: they count less.
-  const termWeight = (term: string) => (term.length <= 2 ? SHORT_TERM_WEIGHT : 1);
+  const termWeight = (term: string) => (term.length <= SHORT_TERM_LENGTH ? SHORT_TERM_WEIGHT : 1);
   let coreSum = 0;
   let coreMax = 0;
+  let significant = 0;
+  let significantPresent = 0;
   for (const term of core) {
     const w = evidence([term], tokens);
     if (w > 0) matched.push(spelledAs(goal.text, term));
-    else if (term.length > 2) missing.push(spelledAs(goal.text, term));
+    else if (term.length > SHORT_TERM_LENGTH) missing.push(spelledAs(goal.text, term));
+    if (term.length > SHORT_TERM_LENGTH) {
+      significant++;
+      if (w > 0) significantPresent++;
+    }
     coreSum += w * termWeight(term);
     coreMax += termWeight(term);
   }
@@ -142,11 +155,20 @@ export function matchGoal(
   const keywordScore =
     coreSum === 0 && keywordSum < MIN_KEYWORD_EVIDENCE_ALONE ? 0 : Math.min(1, keywordSum / 2);
 
+  // A goal with several words ("Agentic DevOps") is not matched by one of them
+  // alone (an "agentic" article is not a DevOps one): short goals need every
+  // significant word, long ones at least half. Expanded keywords are broader than
+  // the goal, so they never make up for a missing goal word.
+  const required = significant <= STRICT_GOAL_WORDS ? 1 : MIN_PRESENCE_LONG_GOAL;
+  const presence = significant > 0 ? significantPresent / significant : 1;
+  const complete = significant < 2 || presence >= required;
+
   const goalRelevance = Math.round(100 * Math.min(1, 0.65 * coreCoverage + 0.5 * keywordScore));
   return {
     goalRelevance,
     matchedTerms: matched.slice(0, 5),
     missingTerms: core.length >= 2 ? missing : [],
+    complete,
   };
 }
 
@@ -179,7 +201,10 @@ export interface ContextualItem {
 }
 
 export interface ContextualResult {
+  /** Documents that cover the goal (all its significant words, or half of a long goal). */
   items: ContextualItem[];
+  /** Documents that cover only part of the goal: never promoted above SKIM, shown apart. */
+  partial: ContextualItem[];
   /** Documents left out on purpose, so the UI can say so instead of hiding silently. */
   excluded: { archived: number; knownOrRead: number; notAnalyzed: number; unrelated: number };
 }
@@ -249,6 +274,7 @@ export function recommendForGoal(
 ): ContextualResult {
   const excluded = { archived: 0, knownOrRead: 0, notAnalyzed: 0, unrelated: 0 };
   const items: ContextualItem[] = [];
+  const partial: ContextualItem[] = [];
 
   for (const doc of docs) {
     if (doc.archived && !options.includeArchived) {
@@ -276,7 +302,10 @@ export function recommendForGoal(
     if (doc.contentPreference === 'less') priority -= PREFERENCE_PENALTY_LESS;
     priority = Math.max(0, Math.min(100, Math.round(priority)));
 
-    const contextualState = toState(priority, redundancy);
+    const uncapped = toState(priority, redundancy);
+    // A partial match is at most worth a skim.
+    const contextualState: RecommendationState =
+      !match.complete && uncapped === 'READ' ? 'SKIM' : uncapped;
     const change: ContextualChange =
       STATE_RANK[contextualState] < STATE_RANK[doc.recommendationState]
         ? 'promoted'
@@ -284,7 +313,7 @@ export function recommendForGoal(
           ? 'demoted'
           : 'same';
 
-    items.push({
+    (match.complete ? items : partial).push({
       documentId: doc.documentId,
       title: doc.metadata?.title?.trim() || doc.canonicalUrl,
       url: doc.canonicalUrl,
@@ -302,10 +331,10 @@ export function recommendForGoal(
     });
   }
 
-  items.sort(
-    (a, b) =>
-      STATE_RANK[a.contextualState] - STATE_RANK[b.contextualState] ||
-      b.contextualPriority - a.contextualPriority
-  );
-  return { items, excluded };
+  const byPriority = (a: ContextualItem, b: ContextualItem) =>
+    STATE_RANK[a.contextualState] - STATE_RANK[b.contextualState] ||
+    b.contextualPriority - a.contextualPriority;
+  items.sort(byPriority);
+  partial.sort(byPriority);
+  return { items, partial, excluded };
 }

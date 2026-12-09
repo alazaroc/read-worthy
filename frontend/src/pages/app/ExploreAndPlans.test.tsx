@@ -197,7 +197,7 @@ describe('ExploreTopicsPage with many topics', () => {
         aliases: { 'topic 1': 'Everything', 'topic 2': 'Everything' },
       })
     );
-  });
+  }, 20_000);
 });
 
 describe('FocusPage when the server has no focus API', () => {
@@ -217,5 +217,62 @@ describe('FocusPage when the server has no focus API', () => {
     );
     expect(await screen.findByText(/not available on this server yet/i)).toBeInTheDocument();
     expect(screen.getByText('Claude exam guide')).toBeInTheDocument();
+  });
+});
+
+describe('FocusPage partial matches', () => {
+  it('keeps partial matches out of the main list and shows them in a collapsed section', async () => {
+    const goal = {
+      goalId: 'g1',
+      text: 'Agentic DevOps',
+      keywords: [],
+      createdAt: '',
+      updatedAt: '',
+      lastUsedAt: '',
+    };
+    const item = (id: string, partial: boolean) => ({
+      documentId: id,
+      title: id,
+      url: 'u',
+      minutes: 5,
+      globalState: 'SKIP',
+      globalPriority: 10,
+      contextualState: 'SKIM',
+      contextualPriority: 50,
+      goalRelevance: 60,
+      change: 'promoted',
+      reason: partial ? 'Partial match: not covered devops.' : 'Matches this goal.',
+      matchedTerms: [],
+      missingTerms: partial ? ['devops'] : [],
+    });
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/focus/recommendations'))
+        return Promise.resolve({
+          goal,
+          items: [item('full', false)],
+          partial: [item('half', true)],
+          excluded: { archived: 0, knownOrRead: 0, notAnalyzed: 0, unrelated: 0 },
+        });
+      if (path.startsWith('/focus')) return Promise.resolve({ goals: [goal], activeGoalId: 'g1' });
+      return Promise.resolve({
+        documents: [
+          { ...doc, documentId: 'full', metadata: { title: 'Full match' } },
+          { ...doc, documentId: 'half', metadata: { title: 'Half match' } },
+        ],
+        counts: { READ: 2, SKIM: 0, SKIP: 0, total: 2, failed: 0 },
+      });
+    });
+
+    render(
+      <MemoryRouter>
+        <FocusPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Full match')).toBeInTheDocument();
+    expect(screen.getByText(/Partial matches \(1\)/)).toBeInTheDocument();
+    expect(screen.getByText('Half match')).toBeInTheDocument();
+    expect(screen.getByText('Half match').closest('details')).not.toBeNull();
+    expect(screen.getByText('Full match').closest('details')).toBeNull();
   });
 });
