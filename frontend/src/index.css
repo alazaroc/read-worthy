@@ -33,6 +33,8 @@ body,
 }
 
 html {
+  /* Same white as the header: iOS 26 tints the status bar from the page/fixed top element. */
+  background-color: #fff;
   text-size-adjust: 100%;
 
   /* Sin rebote nativo del documento en iOS: al tirar para refrescar la cabecera se queda
@@ -76,21 +78,6 @@ html {
   .app-header {
     padding: calc(env(safe-area-inset-top) + 0.75rem) calc(env(safe-area-inset-right) + 1rem)
       0.75rem calc(env(safe-area-inset-left) + 1rem);
-  }
-
-  /* Fill the top safe-area (notch / status bar) with the header's own white,
-     so it isn't the transparent page background showing through on iOS with
-     viewport-fit=cover. A fixed strip sits behind the sticky header. */
-  .app-header::before {
-    content: '';
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: env(safe-area-inset-top);
-    background: #fff;
-    z-index: 40;
-    pointer-events: none;
   }
 
   .app-main {

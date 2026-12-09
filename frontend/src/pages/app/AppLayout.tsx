@@ -143,6 +143,12 @@ export default function AppLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-gray-50 pb-[calc(4rem+max(0.25rem,calc(env(safe-area-inset-bottom)-1rem)))] md:pb-0">
+      {/* Solid white strip under the status bar (iOS 26 tints it from a fixed top element). */}
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-x-0 top-0 z-[60] bg-white"
+        style={{ height: 'env(safe-area-inset-top)' }}
+      />
       <header className="app-header sticky top-0 z-30 border-b border-gray-200 bg-white">
         <div className="app-shell-width flex items-center justify-between">
           <div className="flex items-center gap-4">
