@@ -73,7 +73,7 @@ const authAs = (sub: string, role: 'ADMIN' | 'USER' = 'USER') =>
   verifyToken.mockResolvedValue({ sub, email: 'u@test.dev', role });
 
 const commands = () => send.mock.calls.map(([cmd]) => cmd as { input: Record<string, unknown> });
-const writes = () =>
+const writes = (): Array<{ input: Record<string, unknown> }> =>
   commands().filter(
     (c) => c instanceof UpdateCommand || c instanceof DeleteCommand || c instanceof PutCommand
   );
