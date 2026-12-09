@@ -134,6 +134,27 @@ export const getReadingPlanInput = {
     .describe('Plan id. Omit for the most recently updated plan.'),
 } as const;
 
+export const exportMarkdownInput = {
+  goal: z
+    .string()
+    .trim()
+    .min(2)
+    .max(200)
+    .optional()
+    .describe(
+      'Export the links relevant to this goal (plus its reading plan index). Omit for all.'
+    ),
+  topic: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe('Export one topic instead of a goal.'),
+  includeArchived: z.boolean().optional().describe('Also export archived links, flagged.'),
+} as const;
+
+export const exportMarkdownSchema = z.object(exportMarkdownInput);
 export const listTopicsSchema = z.object(listTopicsInput);
 export const setCurrentFocusSchema = z.object(setCurrentFocusInput);
 export const contextualRecommendationsSchema = z.object(contextualRecommendationsInput);
@@ -341,6 +362,22 @@ export async function handleGetReadingPlan(
   return text({ ...plan, stale });
 }
 
+export async function handleExportMarkdown(
+  client: KizApiClient,
+  args: z.infer<typeof exportMarkdownSchema>
+): Promise<ToolResult> {
+  const goal = args.goal ? await resolveGoal(client, args.goal) : undefined;
+  const { files } = await client.exportMarkdown({
+    goalId: goal?.goalId,
+    topic: args.topic,
+    includeArchived: args.includeArchived,
+  });
+  return text({
+    note: 'Markdown notes ready to save into an Obsidian vault or Basic Memory. Read-only export.',
+    files,
+  });
+}
+
 /** Merge label additions/removals into the current set (the API replaces it whole). */
 export function mergeLabels(
   current: string[],
@@ -476,6 +513,18 @@ export const TOOL_DEFINITIONS = [
     inputSchema: getReadingPlanInput,
     schema: getReadingPlanSchema,
     handler: handleGetReadingPlan,
+  },
+  {
+    name: 'export_markdown',
+    title: 'Export links as Markdown notes',
+    description:
+      'Export saved links as Markdown notes with frontmatter (source, topics, labels, difficulty, ' +
+      'recommendation, goals, knowledge state) plus summary, concepts and the written reason, for ' +
+      'Obsidian or Basic Memory. Optionally for one goal or topic. Archived links are skipped unless ' +
+      'includeArchived. Maps to GET /export/markdown.',
+    inputSchema: exportMarkdownInput,
+    schema: exportMarkdownSchema,
+    handler: handleExportMarkdown,
   },
 ] as const;
 

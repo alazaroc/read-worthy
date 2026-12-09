@@ -25,6 +25,8 @@ const DEFAULT_MINUTES_WHEN_UNKNOWN = 5;
 const REDUNDANT_OVERLAP = 0.7;
 const MIN_CONCEPTS_FOR_OVERLAP = 3;
 const MIN_DOCS_FOR_A_PLAN = 3;
+/** A document must match the goal at least this well to get a place in the plan. */
+const MIN_PLAN_RELEVANCE = 40;
 
 export type PlanLevel = 'intro' | 'core' | 'advanced';
 const LEVEL_RANK: Record<PlanLevel, number> = { intro: 0, core: 1, advanced: 2 };
@@ -100,8 +102,12 @@ export function buildPlan(
   const byId = new Map(docs.map((d) => [d.documentId, d]));
   const ranked = recommendForGoal(docs, goal);
 
-  const worth = ranked.items.filter((i) => i.contextualState !== 'SKIP');
-  const skippable = ranked.items.filter((i) => i.contextualState === 'SKIP');
+  const worth = ranked.items.filter(
+    (i) => i.contextualState !== 'SKIP' && i.goalRelevance >= MIN_PLAN_RELEVANCE
+  );
+  const skippable = ranked.items.filter(
+    (i) => i.contextualState === 'SKIP' || i.goalRelevance < MIN_PLAN_RELEVANCE
+  );
 
   const kept: Array<{ item: ContextualItem; doc: GoalDocument; level: PlanLevel }> = [];
   const leftOut: PlanLeftOut[] = [];
@@ -137,7 +143,10 @@ export function buildPlan(
         documentId: doc.documentId,
         title: titleOf(doc),
         kind: 'skippable',
-        reason: 'Related to the goal, but it adds little you do not already know.',
+        reason:
+          item.goalRelevance < MIN_PLAN_RELEVANCE
+            ? 'Only a weak match with this goal.'
+            : 'Related to the goal, but it adds little you do not already know.',
       });
     }
   }

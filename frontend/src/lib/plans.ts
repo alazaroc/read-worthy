@@ -25,3 +25,9 @@ export const refreshPlan = (planId: string) =>
 export const setPlanProgress = (planId: string, documentId: string, done: boolean) =>
   api.put<{ done: string[] }>(`/plans/${planId}/progress`, { documentId, done });
 export const deletePlan = (planId: string) => api.delete(`/plans/${planId}`);
+
+/** Markdown notes for a goal (one per document plus the plan index). */
+export const fetchGoalMarkdown = (goalId: string) =>
+  api.get<{ files: Array<{ path: string; content: string }> }>(
+    `/export/markdown?goalId=${encodeURIComponent(goalId)}`
+  );

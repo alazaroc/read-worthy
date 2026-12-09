@@ -65,7 +65,7 @@ export function failureHint(reason?: string): string {
   return '';
 }
 
-function PriorityBadge({ value }: { value: number }) {
+function PriorityBadge({ value, general = false }: { value: number; general?: boolean }) {
   const [label, tone] =
     value >= 67
       ? ['High priority', 'bg-green-100 text-green-800']
@@ -78,6 +78,7 @@ function PriorityBadge({ value }: { value: number }) {
       title={`General priority ${value}/100: how much this adds to what you know and care about, regardless of your current goal.`}
     >
       {label}
+      {general ? ' in general' : ''}
     </span>
   );
 }
@@ -133,11 +134,13 @@ function MoreMenu({
         type="button"
         onClick={() => setOpen((value) => !value)}
         disabled={busy}
+        aria-label="More actions"
         aria-haspopup="menu"
         aria-expanded={open}
         className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-50"
       >
-        <MoreHorizontal className="h-4 w-4" /> More
+        <MoreHorizontal className="h-4 w-4" aria-hidden />
+        <span className="hidden sm:inline">More</span>
       </button>
       {open && (
         <div
@@ -326,7 +329,8 @@ export default function DocumentRow({
                 <span>{contextual.reason}</span>
               </p>
             ) : (
-              doc.explanation && (
+              doc.explanation &&
+              !fullText && (
                 <p className="text-sm leading-snug text-indigo-800">
                   <span className="font-semibold">Why: </span>
                   {firstSentence(doc.explanation)}
@@ -367,16 +371,22 @@ export default function DocumentRow({
       )}
 
       <div className="mt-3 flex items-center justify-between gap-3">
-        {priority !== null ? <PriorityBadge value={priority} /> : <span />}
+        {priority !== null ? (
+          <PriorityBadge value={priority} general={Boolean(contextual)} />
+        ) : (
+          <span />
+        )}
         <div className="flex items-center gap-1">
           <button
             type="button"
+            aria-label="Open link"
             onClick={() =>
               window.open(doc.canonicalUrl || doc.rawUrl, '_blank', 'noopener,noreferrer')
             }
             className="inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700"
           >
-            <ExternalLink className="h-3.5 w-3.5" /> Open
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+            <span className="hidden sm:inline">Open</span>
           </button>
           <button
             type="button"
@@ -403,7 +413,9 @@ export default function DocumentRow({
               }`}
             >
               <CheckCheck className="h-3.5 w-3.5" />
-              <span>{doc.knowledgeSignal === 'read' ? 'Read' : 'Mark read'}</span>
+              <span className="whitespace-nowrap">
+                {doc.knowledgeSignal === 'read' ? 'Read' : 'Mark read'}
+              </span>
             </button>
           )}
           <MoreMenu

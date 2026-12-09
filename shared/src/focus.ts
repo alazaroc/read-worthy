@@ -55,6 +55,8 @@ export type GoalDocument = Pick<
 
 // Evidence weight by where a term is found: the title, topics and the user's
 // own labels are strong; extracted concepts slightly less; summary text weakest.
+const SHORT_TERM_WEIGHT = 0.4;
+const MIN_KEYWORD_EVIDENCE_ALONE = 2;
 const TIER_WEIGHT = { strong: 1, concept: 0.8, summary: 0.5 } as const;
 
 interface DocTokens {
@@ -105,13 +107,17 @@ export function matchGoal(
   const core = tokenize(goal.text);
   const matched: string[] = [];
 
+  // Very short terms ("ai") appear in most documents of this library: they count less.
+  const termWeight = (term: string) => (term.length <= 2 ? SHORT_TERM_WEIGHT : 1);
   let coreSum = 0;
+  let coreMax = 0;
   for (const term of core) {
     const w = evidence([term], tokens);
     if (w > 0) matched.push(term);
-    coreSum += w;
+    coreSum += w * termWeight(term);
+    coreMax += termWeight(term);
   }
-  const coreCoverage = core.length > 0 ? coreSum / core.length : 0;
+  const coreCoverage = coreMax > 0 ? coreSum / coreMax : 0;
 
   let keywordSum = 0;
   for (const keyword of goal.keywords) {
@@ -121,7 +127,10 @@ export function matchGoal(
       if (!matched.includes(keyword.toLowerCase())) matched.push(keyword.toLowerCase());
     }
   }
-  const keywordScore = Math.min(1, keywordSum / 2);
+  // Expanded keywords are broader than the goal: on their own (no goal word
+  // found) one generic hit such as "architecture" is noise, so they need to agree.
+  const keywordScore =
+    coreSum === 0 && keywordSum < MIN_KEYWORD_EVIDENCE_ALONE ? 0 : Math.min(1, keywordSum / 2);
 
   const goalRelevance = Math.round(100 * Math.min(1, 0.65 * coreCoverage + 0.5 * keywordScore));
   return { goalRelevance, matchedTerms: matched.slice(0, 5) };

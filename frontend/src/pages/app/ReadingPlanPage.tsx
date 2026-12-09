@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Clock, ExternalLink, ListChecks, RefreshCw, Trash2 } from 'lucide-react';
+import { Clock, Download, ExternalLink, ListChecks, RefreshCw, Trash2 } from 'lucide-react';
 import { sliceSession } from '@app/shared';
 import {
   deletePlan,
+  fetchGoalMarkdown,
   fetchPlan,
   refreshPlan,
   setPlanProgress,
@@ -67,6 +68,26 @@ export default function ReadingPlanPage() {
       setData(await refreshPlan(planId));
     } catch (err) {
       setError((err as Error).message || 'Could not update the plan.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportMarkdown = async () => {
+    if (!data) return;
+    setBusy(true);
+    try {
+      const { files } = await fetchGoalMarkdown(data.plan.goalId);
+      // One file for the browser: each note under its vault path as a heading comment.
+      const content = files.map((f) => `<!-- ${f.path} -->\n${f.content}`).join('\n\n');
+      const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${data.plan.goalText.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.md`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError((err as Error).message || 'Could not export.');
     } finally {
       setBusy(false);
     }
@@ -237,6 +258,14 @@ export default function ReadingPlanPage() {
         </p>
       )}
 
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void exportMarkdown()}
+        className="mr-4 inline-flex cursor-pointer items-center gap-1 text-xs text-gray-600 hover:underline"
+      >
+        <Download className="h-3.5 w-3.5" /> Export Markdown
+      </button>
       <button
         type="button"
         onClick={() => void remove()}

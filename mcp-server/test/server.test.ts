@@ -58,6 +58,7 @@ test('exposes exactly the expected tools', () => {
   assert.deepEqual(names, [
     'create_reading_plan',
     'explain_document',
+    'export_markdown',
     'get_contextual_recommendations',
     'get_reading_plan',
     'list_recommendations',

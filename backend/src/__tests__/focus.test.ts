@@ -83,6 +83,31 @@ describe('recommendForGoal', () => {
     expect(withKw.items[0].goalRelevance).toBeGreaterThan(withoutKw.items[0].goalRelevance);
   });
 
+  it('does not let one generic expanded keyword create a match on its own', () => {
+    const generic = doc('generic', {
+      extraction: {
+        topics: ['Architecture'],
+        concepts: [],
+        claims: [],
+        difficulty: 'INTERMEDIATE',
+        summary: '',
+      },
+    });
+    const goal = { text: 'AWS Well-Architected', keywords: ['architecture', 'reliability'] };
+    expect(recommendForGoal([generic], goal).items).toHaveLength(0);
+    // Two agreeing keywords are enough evidence.
+    const agreeing = doc('agree', {
+      extraction: {
+        topics: ['Architecture', 'Reliability'],
+        concepts: [],
+        claims: [],
+        difficulty: 'INTERMEDIATE',
+        summary: '',
+      },
+    });
+    expect(recommendForGoal([agreeing], goal).items).toHaveLength(1);
+  });
+
   it('never resurfaces archived, known/read or failed documents', () => {
     const base = { text: 'Anthropic certifications', keywords: [] };
     const r = recommendForGoal(

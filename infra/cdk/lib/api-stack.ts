@@ -311,6 +311,13 @@ export class ApiStack extends cdk.Stack {
     route([M.POST], '/plans/{planId}/refresh', plansFn);
     route([M.PUT], '/plans/{planId}/progress', plansFn);
 
+    // ── Markdown export (read-only, deterministic) ───────────────────────────
+    const exportFn = fn('ExportFn', 'export.ts');
+    tables.users.grantReadData(exportFn);
+    tables.documents.grantReadData(exportFn);
+    grantQueryIndexes(exportFn, tableNames.documents); // GSI byOwner
+    route([M.GET], '/export/markdown', exportFn);
+
     // ── Analysis worker (SQS-triggered; the ONLY Bedrock/S3 component) ────────
     // Not built via the `fn` helper: it needs a 120s per-document budget
     // (Req 3.9), more memory, reserved concurrency, and no API route — it is

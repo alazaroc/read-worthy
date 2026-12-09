@@ -224,6 +224,20 @@ export class KizApiClient {
     return this.request('POST', '/plans', JSON.stringify({ goalId }));
   }
 
+  /** GET /export/markdown — notes (one per document, plus a plan index for a goal). */
+  async exportMarkdown(options: {
+    goalId?: string;
+    topic?: string;
+    includeArchived?: boolean;
+  }): Promise<{ files: Array<{ path: string; content: string }> }> {
+    const params = new URLSearchParams();
+    if (options.goalId) params.set('goalId', options.goalId);
+    if (options.topic) params.set('topic', options.topic);
+    if (options.includeArchived) params.set('includeArchived', 'true');
+    const qs = params.toString();
+    return this.request('GET', qs ? `/export/markdown?${qs}` : '/export/markdown');
+  }
+
   /** GET /plans/{planId}. */
   async getPlan(planId: string): Promise<PlanResponse> {
     return this.request('GET', `/plans/${encodeURIComponent(planId)}`);

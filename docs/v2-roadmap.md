@@ -2,15 +2,16 @@
 
 ## Implemented
 
-| Capability                                                                                                           | Where                                                                  | Cost                                                                             |
-| -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Current focus (learning goals), separate from the Knowledge Profile                                                  | `shared/src/focus.ts`, `backend/src/handlers/focus.ts`, `FocusGoalBar` | 1 small Bedrock call per created or edited goal (keyword expansion, best effort) |
-| Contextual recommendation: a global SKIP can be READ for a goal, with the reason                                     | `recommendForGoal`                                                     | Deterministic, from stored metadata. No stored score is modified                 |
-| Quick actions: Mark read, I know this, favorite, archive                                                             | `DocumentRow`, `useDocumentActions`                                    | None                                                                             |
-| Topic correction per document (`userTopics`) and topic merges                                                        | `TopicEditor`, `topics.ts` handler                                     | None                                                                             |
-| Explore topics: counts per state, minutes left, merge, focus, plan                                                   | `ExploreTopicsPage`                                                    | None                                                                             |
-| Reading plans: order, redundancy, gaps, sessions of 15/30/60 min, progress, stale detection                          | `shared/src/plans.ts`, `plans.ts` handler, `ReadingPlanPage`           | None (deterministic, metadata only)                                              |
-| MCP: `list_topics`, `set_current_focus`, `get_contextual_recommendations`, `create_reading_plan`, `get_reading_plan` | `mcp-server/src/tools.ts`                                              | None. Thin wrappers over the same API                                            |
+| Capability                                                                                                                                          | Where                                                                  | Cost                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Current focus (learning goals), separate from the Knowledge Profile                                                                                 | `shared/src/focus.ts`, `backend/src/handlers/focus.ts`, `FocusGoalBar` | 1 small Bedrock call per created or edited goal (keyword expansion, best effort) |
+| Contextual recommendation: a global SKIP can be READ for a goal, with the reason                                                                    | `recommendForGoal`                                                     | Deterministic, from stored metadata. No stored score is modified                 |
+| Quick actions: Mark read, I know this, favorite, archive                                                                                            | `DocumentRow`, `useDocumentActions`                                    | None                                                                             |
+| Topic correction per document (`userTopics`) and topic merges                                                                                       | `TopicEditor`, `topics.ts` handler                                     | None                                                                             |
+| Explore topics: counts per state, minutes left, merge, focus, plan                                                                                  | `ExploreTopicsPage`                                                    | None                                                                             |
+| Reading plans: order, redundancy, gaps, sessions of 15/30/60 min, progress, stale detection                                                         | `shared/src/plans.ts`, `plans.ts` handler, `ReadingPlanPage`           | None (deterministic, metadata only)                                              |
+| Markdown export (`GET /export/markdown`, MCP `export_markdown`, "Export Markdown" on a plan): one note per link with frontmatter, plus a plan index | `shared/src/markdown-export.ts`, `export.ts` handler                   | None                                                                             |
+| MCP: `list_topics`, `set_current_focus`, `get_contextual_recommendations`, `create_reading_plan`, `get_reading_plan`                                | `mcp-server/src/tools.ts`                                              | None. Thin wrappers over the same API                                            |
 
 Rules kept: archived and already read/known links never come back for a goal; opening a link never counts as reading it; a plan only lists the user's own documents; gaps are labeled as inferences.
 
@@ -38,44 +39,31 @@ Build it only if, after using plans for a few weeks, free-form questions are sti
 - Cost control: per-user daily cap (reuse the usage counter pattern), `maxTokens` 600, log tokens and latency with the existing `bedrock-converse` wrapper, cache by `(question, library fingerprint)` for a day.
 - UI: a sheet opened from `For you`, not a new top-level page.
 
-## Markdown export for Second Brain (designed, not implemented)
+## Markdown export for Second Brain
 
-Goal: Obsidian, Basic Memory and external assistants can read what Read Worthy knows, without Read Worthy becoming a notes app.
+Implemented as a read-only export. One note per link under `read-worthy/<goal or first topic>/`, with frontmatter (`source`, `topics`, `labels`, `difficulty`, `recommendation`, `goals`, `knowledge`, `favorite`, `archived`, `readingMinutes`, `exportedAt`) and the sections Summary, Concepts, Why it was recommended and For your goal. A goal with a saved plan also gets `read-worthy/plans/<goal>.md`, which links the notes in plan order with `[[wikilinks]]` and progress checkboxes.
 
-- Endpoint `GET /export/markdown?topic=|goalId=` returns a zip, or one file per document in the MCP tool `export_markdown`.
-- One file per document, `read-worthy/<topic>/<slug>.md`:
+Rules: scores are not exported, only the recommendation and its reason; archived links are left out unless asked and then flagged; file names are stable (title words plus a hash of the documentId), so re-exporting overwrites instead of duplicating. There is no personal-notes field in the app, so none is exported.
 
-```markdown
----
-source: https://...
-title: ...
-documentId: ...
-topics: [..] # effective topics (user corrections applied)
-labels: [..] # user's own labels, kept apart from topics
-difficulty: INTERMEDIATE
-recommendation: SKIM # general
-goals: ['Anthropic certifications']
-knowledge: read | known | none
-readingMinutes: 8
-exportedAt: ...
----
+Not done: a zip download and a sync into a vault. The MCP tool returns the files so an assistant can write them where the user wants.
 
-## Summary
+## Measured on a real library (32 links, 19 SKIP, 4 archived)
 
-## Concepts
+| Goal                                 | Related links | Promoted from a lower general state      |
+| ------------------------------------ | ------------- | ---------------------------------------- |
+| Anthropic certifications             | 8             | 7 (6 of them SKIP)                       |
+| Agentic DevOps                       | 13            | 7                                        |
+| Obsidian and MCP                     | 12            | 4                                        |
+| Second Brain and Universal AI Memory | 7             | 1                                        |
+| AWS Well-Architected                 | 1             | 0 (the library has almost nothing on it) |
 
-## Why it was recommended
-```
-
-- A goal or plan exports as an index note linking the documents in plan order with their reasons.
-- Rules: never export archived links unless asked, never include scores as truth (only the state and reason), idempotent file names from `documentId`, export is read-only.
-- Priority: P2, after plans have been used. The data is already stored, so the cost is one handler and one MCP tool.
+Two defects found and fixed with it: a single generic expanded keyword (such as "architecture") matched unrelated links, and the short word "AI" matched most of the library. Expanded keywords now need two agreeing hits when no word of the goal is found, very short words weigh less, and a plan only includes links with a relevance of at least 40. Keyword expansion barely changed results for goals whose own words already appear in the titles and topics.
 
 ## Backlog (ordered)
 
-1. Measure with the real library: how many global SKIP become READ for a goal, and whether the promoted ones are right (small golden set per goal, extend `recommendation-quality.test.ts`).
+1. Check the promoted links of each goal by hand and keep a small golden set per goal in `recommendation-quality.test.ts`.
 2. Suggest topic merges (token overlap) instead of only manual merges.
 3. Weight evidence from the user's own labels and topic corrections more in goal matching.
 4. Plan dependencies from explicit "prerequisite" claims in extractions, only if extraction starts producing them.
 5. Ask Read Worthy (see decision above).
-6. Markdown export.
+6. Zip download or vault sync for the Markdown export.
