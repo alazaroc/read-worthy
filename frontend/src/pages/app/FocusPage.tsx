@@ -70,13 +70,18 @@ export default function FocusPage() {
   const [focus, setFocus] = useState<FocusState>(NO_FOCUS);
   const [focusBusy, setFocusBusy] = useState(false);
   const [focusError, setFocusError] = useState('');
+  const [focusUnavailable, setFocusUnavailable] = useState(false);
   const [goalRecs, setGoalRecs] = useState<GoalRecommendations | null>(null);
 
   useEffect(() => {
     // The focus is optional: if it cannot be read, For you works as before.
     fetchFocus()
       .then(setFocus)
-      .catch(() => setFocus(NO_FOCUS));
+      .catch(() => {
+        // Typically a server that does not have the focus API yet.
+        setFocus(NO_FOCUS);
+        setFocusUnavailable(true);
+      });
   }, []);
 
   useEffect(() => {
@@ -220,6 +225,7 @@ export default function FocusPage() {
       <FocusGoalBar
         focus={focus}
         busy={focusBusy}
+        unavailable={focusUnavailable}
         error={focusError}
         onCreate={(text) => runFocus(() => createGoal(text))}
         onSelect={(goalId) => runFocus(() => setActiveGoal(goalId))}

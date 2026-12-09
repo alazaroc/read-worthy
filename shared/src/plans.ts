@@ -13,6 +13,7 @@ import {
   type GoalDocument,
   type LearningGoal,
 } from './focus.js';
+import { spelledAs } from './focus.js';
 import { sha256Hex } from './sha256.js';
 import { tokenize } from './text.js';
 import { effectiveTopics } from './topics.js';
@@ -202,10 +203,10 @@ export function buildPlan(
     gaps.push('No advanced material for this goal in your library.');
   }
   const missing = tokenize(goal.text).filter(
-    (term) => !ranked.items.some((r) => r.matchedTerms.includes(term))
+    (term) => !ranked.items.some((r) => r.matchedTerms.some((m) => tokenize(m).includes(term)))
   );
   if (missing.length > 0) {
-    gaps.push(`No saved link mentions: ${missing.join(', ')}.`);
+    gaps.push(`No saved link mentions: ${missing.map((t) => spelledAs(goal.text, t)).join(', ')}.`);
   }
 
   const fingerprint = sha256Hex(

@@ -96,6 +96,14 @@ export interface GoalMatch {
   goalRelevance: number;
   /** Goal terms / keywords found in the document, for explanations. */
   matchedTerms: string[];
+  /** Words of the goal found nowhere in the document (only when the goal has 2+ words). */
+  missingTerms: string[];
+}
+
+/** The word the user typed for a (stemmed) goal token, for readable explanations. */
+export function spelledAs(goalText: string, token: string): string {
+  const word = goalText.split(/[^\p{L}\p{N}]+/u).find((w) => w && tokenize(w).includes(token));
+  return word?.toLowerCase() ?? token;
 }
 
 /** Lexical match between a goal (text + expanded keywords) and a document. */
@@ -106,6 +114,7 @@ export function matchGoal(
   const tokens = docTokens(doc);
   const core = tokenize(goal.text);
   const matched: string[] = [];
+  const missing: string[] = [];
 
   // Very short terms ("ai") appear in most documents of this library: they count less.
   const termWeight = (term: string) => (term.length <= 2 ? SHORT_TERM_WEIGHT : 1);
@@ -113,7 +122,8 @@ export function matchGoal(
   let coreMax = 0;
   for (const term of core) {
     const w = evidence([term], tokens);
-    if (w > 0) matched.push(term);
+    if (w > 0) matched.push(spelledAs(goal.text, term));
+    else if (term.length > 2) missing.push(spelledAs(goal.text, term));
     coreSum += w * termWeight(term);
     coreMax += termWeight(term);
   }
@@ -133,7 +143,11 @@ export function matchGoal(
     coreSum === 0 && keywordSum < MIN_KEYWORD_EVIDENCE_ALONE ? 0 : Math.min(1, keywordSum / 2);
 
   const goalRelevance = Math.round(100 * Math.min(1, 0.65 * coreCoverage + 0.5 * keywordScore));
-  return { goalRelevance, matchedTerms: matched.slice(0, 5) };
+  return {
+    goalRelevance,
+    matchedTerms: matched.slice(0, 5),
+    missingTerms: core.length >= 2 ? missing : [],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -161,6 +175,7 @@ export interface ContextualItem {
   change: ContextualChange;
   reason: string;
   matchedTerms: string[];
+  missingTerms: string[];
 }
 
 export interface ContextualResult {
@@ -196,6 +211,18 @@ function buildReason(
   redundancy: number
 ): string {
   const about = describe(m.matchedTerms) || 'your goal';
+  const partial =
+    m.missingTerms.length > 0 ? ` Partial match: not covered ${describe(m.missingTerms)}.` : '';
+  return baseReason(change, globalState, about, globalRelevance, redundancy) + partial;
+}
+
+function baseReason(
+  change: ContextualChange,
+  globalState: RecommendationState,
+  about: string,
+  globalRelevance: number,
+  redundancy: number
+): string {
   if (change === 'promoted') {
     return globalRelevance < MIN_GOAL_RELEVANCE
       ? `Outside your usual interests (${globalState === 'SKIP' ? 'skipped' : 'skimmed'} in your general ranking), but it covers ${about}, which matches this goal.`
@@ -271,6 +298,7 @@ export function recommendForGoal(
       change,
       reason: buildReason(change, doc.recommendationState, match, relevance, redundancy),
       matchedTerms: match.matchedTerms,
+      missingTerms: match.missingTerms,
     });
   }
 

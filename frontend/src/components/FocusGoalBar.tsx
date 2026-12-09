@@ -11,6 +11,7 @@ const MAX_VISIBLE_RECENT = 6;
 export default function FocusGoalBar({
   focus,
   busy,
+  unavailable = false,
   error,
   onCreate,
   onSelect,
@@ -20,6 +21,8 @@ export default function FocusGoalBar({
 }: {
   focus: FocusState;
   busy: boolean;
+  /** The server does not offer the focus API (yet): the bar explains instead of failing. */
+  unavailable?: boolean;
   error: string;
   onCreate: (text: string) => Promise<void>;
   onSelect: (goalId: string | null) => Promise<void>;
@@ -58,6 +61,11 @@ export default function FocusGoalBar({
       <h2 id="learn-now" className="flex items-center gap-2 text-base font-semibold text-gray-900">
         <Target className="h-4 w-4 text-indigo-600" /> What do you want to learn now?
       </h2>
+      {unavailable && (
+        <p className="mt-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Learning goals are not available on this server yet. The backend needs the latest version.
+        </p>
+      )}
       <form onSubmit={(event) => void submit(event)} className="mt-2 flex gap-2">
         <input
           value={text}
@@ -69,7 +77,7 @@ export default function FocusGoalBar({
         />
         <button
           type="submit"
-          disabled={busy || !text.trim()}
+          disabled={busy || unavailable || !text.trim()}
           className="shrink-0 cursor-pointer rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
         >
           {editing ? 'Save' : 'Focus'}

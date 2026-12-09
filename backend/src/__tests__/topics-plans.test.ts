@@ -230,3 +230,16 @@ describe('plans handler', () => {
     expect((await plansHandler(req('POST', '/plans', { goalId: 'nope' }))).statusCode).toBe(404);
   });
 });
+
+describe('plan gaps use the goal words', () => {
+  it('lists only goal words that no related link mentions', () => {
+    const docsWithOnlyOne = [
+      doc('x', 'Agentic patterns', 'INTERMEDIATE', ['Agentic AI'], ['a', 'b', 'c'], {
+        scores: { relevance: 40, novelty: 80, redundancy: 10, freshness: 50, mkv: 50 },
+      }),
+    ];
+    const plan = buildPlan(docsWithOnlyOne, { text: 'Agentic DevOps', keywords: [] });
+    expect(plan.gaps.join(' ')).toMatch(/No saved link mentions: devops/);
+    expect(plan.gaps.join(' ')).not.toMatch(/agentic/);
+  });
+});

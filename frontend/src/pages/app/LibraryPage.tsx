@@ -64,6 +64,8 @@ function readFullTextPreference(): boolean {
   }
 }
 
+const MANY_TOPICS = 30;
+
 export default function LibraryPage() {
   useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -375,7 +377,10 @@ export default function LibraryPage() {
         if (value) topicCounts.set(value, (topicCounts.get(value) ?? 0) + 1);
       }
     }
-    return [...topicCounts.entries()].sort((a, b) => b[1] - a[1]);
+    const all = [...topicCounts.entries()].sort((a, b) => b[1] - a[1]);
+    // With many topics the single-link ones are noise in a dropdown: Explore topics handles them.
+    const shared = all.filter(([, count]) => count >= 2);
+    return all.length > MANY_TOPICS && shared.length > 1 ? shared : all;
   }, [documents]);
 
   const presentLabels = useMemo(() => {
@@ -610,7 +615,7 @@ export default function LibraryPage() {
                   <select
                     value={siteFilter ?? ''}
                     onChange={(event) => setSiteFilter(event.target.value || null)}
-                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    className="min-w-0 max-w-full flex-1 truncate rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-base text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400 sm:max-w-xs sm:flex-none sm:text-sm"
                   >
                     <option value="">All sites ({presentSites.length})</option>
                     {presentSites.map(([site, count]) => (
@@ -630,7 +635,7 @@ export default function LibraryPage() {
                   <select
                     value={topicFilter ?? ''}
                     onChange={(event) => setTopicFilter(event.target.value || null)}
-                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    className="min-w-0 max-w-full flex-1 truncate rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-base text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400 sm:max-w-xs sm:flex-none sm:text-sm"
                   >
                     <option value="">All topics ({presentTopics.length})</option>
                     {presentTopics.map(([topic, count]) => (
@@ -650,7 +655,7 @@ export default function LibraryPage() {
                   <select
                     value={labelFilter ?? ''}
                     onChange={(event) => setLabelFilter(event.target.value || null)}
-                    className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-sm text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                    className="min-w-0 max-w-full flex-1 truncate rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-base text-gray-700 focus:border-indigo-400 focus:outline-none focus:ring-1 focus:ring-indigo-400 sm:max-w-xs sm:flex-none sm:text-sm"
                   >
                     <option value="">All labels ({presentLabels.length})</option>
                     {presentLabels.map(([label, count]) => (

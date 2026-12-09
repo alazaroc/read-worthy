@@ -42,9 +42,13 @@ async function getAuthHeader(): Promise<Record<string, string>> {
   }
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS
+): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
   } finally {
@@ -55,10 +59,22 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
 const MAX_RETRIES = 4;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  let lastError: Error = new Error('Request failed');
+/** Per-call overrides for slow, costly calls (for example one AI request): no blind retries. */
+export interface RequestOptions {
+  timeoutMs?: number;
+  retries?: number;
+}
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {}
+): Promise<T> {
+  let lastError: Error = new Error('Request failed');
+  const maxRetries = options.retries ?? MAX_RETRIES;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     // Exponential backoff with jitter between retries (250ms, 500ms, 1s, 2s…).
     if (attempt > 0) await sleep(2 ** (attempt - 1) * 250 + Math.random() * 200);
 
@@ -68,11 +84,15 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
     let res: Response;
     try {
-      res = await fetchWithTimeout(`${BASE_URL}${path}`, {
-        method,
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: body ? JSON.stringify(body) : undefined,
-      });
+      res = await fetchWithTimeout(
+        `${BASE_URL}${path}`,
+        {
+          method,
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
+          body: body ? JSON.stringify(body) : undefined,
+        },
+        options.timeoutMs
+      );
     } catch {
       lastError = new Error('Could not reach the server. Check your connection and try again.');
       continue;
@@ -97,7 +117,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body: unknown) => request<T>('POST', path, body),
+  post: <T>(path: string, body: unknown, options?: RequestOptions) =>
+    request<T>('POST', path, body, options),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),

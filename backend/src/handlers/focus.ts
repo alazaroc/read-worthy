@@ -33,6 +33,8 @@ import { newId, now } from '../lib/ids.js';
  * expand keywords (best effort); recommendations are deterministic.
  */
 
+const EXPANSION_BUDGET_MS = 5_000;
+
 const focusKey = (ownerId: string) => `FOCUS#${ownerId}`;
 
 export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
@@ -73,7 +75,14 @@ async function saveState(ownerId: string, state: FocusState): Promise<void> {
 
 async function expandKeywords(text: string): Promise<string[]> {
   try {
-    const keywords = await bedrockExpandGoal(text);
+    // The API has a short budget: never let the optional expansion eat it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const keywords = await Promise.race([
+      bedrockExpandGoal(text),
+      new Promise<string[]>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('expansion timed out')), EXPANSION_BUDGET_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
     return [...new Set(keywords.map((k) => k.trim().toLowerCase()).filter(Boolean))].slice(
       0,
       MAX_GOAL_KEYWORDS

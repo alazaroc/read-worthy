@@ -499,6 +499,17 @@ export default function DocumentDetailPage() {
         </p>
       )}
 
+      {doc?.extraction && (
+        <section className="rounded-lg border border-gray-200 bg-white p-4">
+          <TopicEditor
+            topics={effectiveTopics(doc)}
+            aiTopics={doc.extraction.topics}
+            isCustom={Boolean(doc.userTopics?.length)}
+            onSave={handleSaveTopics}
+          />
+        </section>
+      )}
+
       {doc && (
         <LabelEditor
           labels={doc.userLabels ?? []}
@@ -768,12 +779,6 @@ export default function DocumentDetailPage() {
               )}
 
               <div className="flex flex-wrap gap-x-6 gap-y-3 pt-1">
-                <TopicEditor
-                  topics={effectiveTopics(doc)}
-                  aiTopics={doc.extraction.topics}
-                  isCustom={Boolean(doc.userTopics?.length)}
-                  onSave={handleSaveTopics}
-                />
                 {doc.extraction.concepts.length > 0 && (
                   <TagList label="Concepts" values={doc.extraction.concepts} />
                 )}

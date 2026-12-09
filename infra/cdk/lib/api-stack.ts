@@ -150,7 +150,12 @@ export class ApiStack extends cdk.Stack {
       throttlingBurstLimit: 100,
     };
 
-    const fn = (name: string, handlerFile: string, extraEnv?: Record<string, string>) =>
+    const fn = (
+      name: string,
+      handlerFile: string,
+      extraEnv?: Record<string, string>,
+      timeoutSeconds = 10
+    ) =>
       new NodejsFunction(this, name, {
         functionName: naming.standard(name.toLowerCase().replace(/fn$/, '')),
         entry: path.join(__dirname, '../../../backend/src/handlers', handlerFile),
@@ -161,7 +166,7 @@ export class ApiStack extends cdk.Stack {
         environment: { ...commonEnv, ...extraEnv },
         // Node 26 already ships AWS SDK v3 → don't bundle it (smaller bundle, faster cold start).
         bundling: { externalModules: ['@aws-sdk/*'], minify: true },
-        timeout: cdk.Duration.seconds(10),
+        timeout: cdk.Duration.seconds(timeoutSeconds),
         memorySize: 256,
       });
 
@@ -293,13 +298,22 @@ export class ApiStack extends cdk.Stack {
     route([M.PUT], '/focus/active', focusFn);
     route([M.GET], '/focus/recommendations', focusFn);
 
-    // ── Topics + reading plans (deterministic, no Bedrock) ───────────────────
+    // ── Topics + reading plans (deterministic; only topic organizing uses Bedrock) ───────────────────
     // Merges and plans live in the users table (TOPICS#/PLANS#<sub>).
-    const topicsFn = fn('TopicsFn', 'topics.ts');
+    // POST /topics/organize makes one Bedrock call, so it needs the model env + InvokeModel.
+    // 25 s: grouping ~200 labels writes ~1,200 tokens; HTTP API cuts integrations at 30 s.
+    const topicsFn = fn(
+      'TopicsFn',
+      'topics.ts',
+      { BEDROCK_MODEL_ID, BEDROCK_INFERENCE_PROFILE_ARN: bedrockProfile.arn },
+      25
+    );
+    topicsFn.addToRolePolicy(bedrockInvokePolicy());
     tables.users.grantReadWriteData(topicsFn);
     tables.documents.grantReadData(topicsFn);
     grantQueryIndexes(topicsFn, tableNames.documents); // GSI byOwner
     route([M.GET], '/topics', topicsFn);
+    route([M.POST], '/topics/organize', topicsFn);
     route([M.PUT], '/topics/aliases', topicsFn);
 
     const plansFn = fn('PlansFn', 'plans.ts');

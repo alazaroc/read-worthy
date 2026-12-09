@@ -20,11 +20,14 @@ import {
   FAVORITE_LABEL,
   KNOWLEDGE_SIGNAL_LABEL,
   RECOMMENDATION_LABEL,
+  effectiveTopics,
   type ContextualChange,
   type KnowledgeDocument,
   type KnowledgeSignal,
   type RecommendationState,
 } from '@app/shared';
+
+const MAX_TOPIC_CHIPS = 6;
 
 const STATE_STYLES: Record<RecommendationState, { badge: string; accent: string }> = {
   READ: { badge: 'bg-emerald-100 text-emerald-800', accent: 'border-l-emerald-500' },
@@ -237,6 +240,13 @@ export default function DocumentRow({
       : 'border-l-gray-200';
   const detailPath = `/app/library/${doc.documentId}`;
   const [expanded, setExpanded] = useState(false);
+  const showAll = fullText || expanded;
+  // The one-line reason already shows the first sentence: expanded text adds only what is new.
+  const moreWhy = doc.explanation
+    ? contextual
+      ? doc.explanation
+      : doc.explanation.slice(firstSentence(doc.explanation).length).trim()
+    : '';
   const location = useLocation();
   const from = `${location.pathname}${location.search}`;
 
@@ -329,8 +339,7 @@ export default function DocumentRow({
                 <span>{contextual.reason}</span>
               </p>
             ) : (
-              doc.explanation &&
-              !fullText && (
+              doc.explanation && (
                 <p className="text-sm leading-snug text-indigo-800">
                   <span className="font-semibold">Why: </span>
                   {firstSentence(doc.explanation)}
@@ -340,21 +349,38 @@ export default function DocumentRow({
             {doc.extraction?.summary && (
               <p
                 className={`mt-1.5 text-sm leading-relaxed text-gray-600 ${
-                  fullText || expanded ? '' : 'line-clamp-2'
+                  showAll ? '' : 'line-clamp-2'
                 }`}
               >
                 {doc.extraction.summary}
               </p>
             )}
-            {(fullText || expanded) && doc.explanation && (
+            {showAll && moreWhy && (
               <p className="mt-1.5 text-xs leading-relaxed text-gray-500">
-                <span className="font-semibold text-indigo-600">For you: </span>
-                {doc.explanation}
+                <span className="font-semibold text-indigo-600">
+                  {contextual ? 'In general: ' : 'More: '}
+                </span>
+                {moreWhy}
               </p>
             )}
           </>
         )}
       </Link>
+
+      {showAll && !failed && effectiveTopics(doc).length > 0 && (
+        <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+          {effectiveTopics(doc)
+            .slice(0, MAX_TOPIC_CHIPS)
+            .map((topic) => (
+              <span key={topic} className="rounded bg-gray-100 px-1.5 py-0.5 text-gray-600">
+                {topic}
+              </span>
+            ))}
+          <Link to={detailPath} state={{ from }} className="text-indigo-600 hover:underline">
+            Edit topics
+          </Link>
+        </p>
+      )}
 
       {!failed && !fullText && (doc.explanation || doc.extraction?.summary) && (
         <button
@@ -370,13 +396,13 @@ export default function DocumentRow({
         </button>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-3">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         {priority !== null ? (
           <PriorityBadge value={priority} general={Boolean(contextual)} />
         ) : (
           <span />
         )}
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             aria-label="Open link"

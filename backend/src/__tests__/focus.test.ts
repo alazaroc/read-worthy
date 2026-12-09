@@ -108,6 +108,23 @@ describe('recommendForGoal', () => {
     expect(recommendForGoal([agreeing], goal).items).toHaveLength(1);
   });
 
+  it('says which words of the goal a promoted document does not cover', () => {
+    const half = doc('half', {
+      extraction: {
+        topics: ['Agentic AI'],
+        concepts: [],
+        claims: [],
+        difficulty: 'INTERMEDIATE',
+        summary: '',
+      },
+    });
+    const [item] = recommendForGoal([half], { text: 'Agentic DevOps', keywords: [] }).items;
+    expect(item.missingTerms).toEqual(['devops']);
+    expect(item.reason).toMatch(/Partial match: not covered devops/);
+    const [full] = recommendForGoal([anthropicDoc], { text: 'Anthropic', keywords: [] }).items;
+    expect(full.missingTerms).toEqual([]);
+  });
+
   it('never resurfaces archived, known/read or failed documents', () => {
     const base = { text: 'Anthropic certifications', keywords: [] };
     const r = recommendForGoal(

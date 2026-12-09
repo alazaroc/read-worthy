@@ -151,3 +151,71 @@ describe('quick actions on For you', () => {
     await waitFor(() => expect(screen.queryByText('Claude exam guide')).not.toBeInTheDocument());
   });
 });
+
+describe('ExploreTopicsPage with many topics', () => {
+  it('collapses single-link topics and applies suggested themes only after review', async () => {
+    const mk = (i: number, links: number) => ({
+      id: `t${i}`,
+      name: `Topic ${i}`,
+      aliases: [],
+      documentIds: Array.from({ length: links }, (_, n) => `d${i}-${n}`),
+      counts: { READ: links, SKIM: 0, SKIP: 0 },
+      pending: links,
+      pendingMinutes: links * 5,
+      archived: 0,
+      difficulty: {},
+    });
+    const groups = [mk(0, 3), ...Array.from({ length: 29 }, (_, i) => mk(i + 1, 1))];
+    get.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.startsWith('/topics')
+          ? { groups, aliases: {} }
+          : { documents: [], counts: { READ: 0, SKIM: 0, SKIP: 0, total: 0, failed: 0 } }
+      )
+    );
+    const post = vi.mocked(api.post);
+    post.mockResolvedValue({
+      themes: [{ name: 'Everything', topics: ['Topic 1', 'Topic 2'] }],
+      aliases: { 'topic 1': 'Everything', 'topic 2': 'Everything' },
+    });
+    put.mockResolvedValue({ aliases: {} });
+
+    render(
+      <MemoryRouter>
+        <ExploreTopicsPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Topics with a single link \(29\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /suggest themes/i }));
+    expect(await screen.findByText('Everything')).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /apply themes/i }));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith('/topics/aliases', {
+        aliases: { 'topic 1': 'Everything', 'topic 2': 'Everything' },
+      })
+    );
+  });
+});
+
+describe('FocusPage when the server has no focus API', () => {
+  it('explains it instead of failing on every attempt', async () => {
+    get.mockImplementation((path: string) =>
+      path.startsWith('/focus')
+        ? Promise.reject(new Error('Could not reach the server.'))
+        : Promise.resolve({
+            documents: [doc],
+            counts: { READ: 1, SKIM: 0, SKIP: 0, total: 1, failed: 0 },
+          })
+    );
+    render(
+      <MemoryRouter>
+        <FocusPage />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/not available on this server yet/i)).toBeInTheDocument();
+    expect(screen.getByText('Claude exam guide')).toBeInTheDocument();
+  });
+});
