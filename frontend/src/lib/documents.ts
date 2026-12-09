@@ -1,4 +1,9 @@
-import type { KnowledgeDocument, LibraryResponse, RecommendationState } from '@app/shared';
+import type {
+  KnowledgeDocument,
+  KnowledgeSignal,
+  LibraryResponse,
+  RecommendationState,
+} from '@app/shared';
 import { api } from './api';
 
 const MAX_PAGES = 50;
@@ -32,14 +37,9 @@ export function patchDocument(
   patch: Partial<
     Pick<
       KnowledgeDocument,
-      | 'archived'
-      | 'starred'
-      | 'userFeedback'
-      | 'contentPreference'
-      | 'knowledgeSignal'
-      | 'userLabels'
+      'archived' | 'starred' | 'userFeedback' | 'contentPreference' | 'userLabels'
     >
-  >
+  > & { knowledgeSignal?: KnowledgeSignal | null; userTopics?: string[] | null }
 ): Promise<KnowledgeDocument> {
   return api.patch<KnowledgeDocument>(`/documents/${documentId}`, patch);
 }

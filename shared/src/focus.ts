@@ -9,6 +9,8 @@
 
 import type { RecommendationState } from './constants.js';
 import type { KnowledgeDocument } from './types.js';
+import { effectiveTopics } from './topics.js';
+import { tokenize } from './text.js';
 
 export const MAX_LEARNING_GOALS = 20;
 export const MAX_GOAL_TEXT_CHARS = 200;
@@ -33,25 +35,6 @@ export interface FocusState {
 // Text matching
 // ---------------------------------------------------------------------------
 
-const STOPWORDS = new Set([
-  'a', 'an', 'and', 'the', 'of', 'for', 'to', 'in', 'on', 'with', 'about', 'my', 'me', 'i',
-  'is', 'are', 'how', 'what', 'want', 'learn', 'learning', 'study', 'studying', 'new',
-  'y', 'el', 'la', 'los', 'las', 'de', 'del', 'en', 'con', 'para', 'por', 'un', 'una',
-  'sobre', 'mi', 'mis', 'que', 'como', 'aprender', 'estudiar',
-]); // prettier-ignore
-
-/** Lowercase, strip accents, split on non-alphanumerics, drop stopwords, trim plural "s". */
-export function tokenize(text: string): string[] {
-  const normalized = text
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
-    .map((t) => (t.length > 4 && t.endsWith('s') ? t.slice(0, -1) : t));
-  return [...new Set(normalized)];
-}
-
 export type GoalDocument = Pick<
   KnowledgeDocument,
   | 'documentId'
@@ -67,6 +50,7 @@ export type GoalDocument = Pick<
   | 'recommendationState'
   | 'readingMinutes'
   | 'userLabels'
+  | 'userTopics'
 >;
 
 // Evidence weight by where a term is found: the title, topics and the user's
@@ -154,6 +138,11 @@ export type ContextualChange = 'promoted' | 'demoted' | 'same';
 
 export interface ContextualItem {
   documentId: string;
+  title: string;
+  url: string;
+  minutes: number | null;
+  /** Only present with `includeArchived`: listed for reference, never promoted into plans. */
+  archived?: boolean;
   globalState: RecommendationState;
   globalPriority: number;
   contextualState: RecommendationState;
@@ -219,13 +208,14 @@ function buildReason(
  */
 export function recommendForGoal(
   docs: GoalDocument[],
-  goal: Pick<LearningGoal, 'text' | 'keywords'>
+  goal: Pick<LearningGoal, 'text' | 'keywords'>,
+  options: { includeArchived?: boolean } = {}
 ): ContextualResult {
   const excluded = { archived: 0, knownOrRead: 0, notAnalyzed: 0, unrelated: 0 };
   const items: ContextualItem[] = [];
 
   for (const doc of docs) {
-    if (doc.archived) {
+    if (doc.archived && !options.includeArchived) {
       excluded.archived++;
       continue;
     }
@@ -260,6 +250,10 @@ export function recommendForGoal(
 
     items.push({
       documentId: doc.documentId,
+      title: doc.metadata?.title?.trim() || doc.canonicalUrl,
+      url: doc.canonicalUrl,
+      minutes: doc.readingMinutes ?? null,
+      ...(doc.archived ? { archived: true } : {}),
       globalState: doc.recommendationState,
       globalPriority: mkv,
       contextualState,

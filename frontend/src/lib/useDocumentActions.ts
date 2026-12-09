@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import type { KnowledgeDocument } from '@app/shared';
+import type { KnowledgeDocument, KnowledgeSignal } from '@app/shared';
 import { deleteDocument, patchDocument, reanalyzeDocument } from './documents';
 
 /** Shared mutations for document lists (Focus, Favorites). */
@@ -23,6 +23,22 @@ export function useDocumentActions(
       replace(await patchDocument(doc.documentId, { starred: !doc.starred }));
     } catch (err) {
       setError((err as Error).message || 'Failed to update the favorite.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** "Already read" / "I know this". Selecting the active signal clears it. */
+  const toggleKnowledge = async (doc: KnowledgeDocument, signal: KnowledgeSignal) => {
+    setBusyId(doc.documentId);
+    setError('');
+    try {
+      const next = doc.knowledgeSignal === signal ? null : signal;
+      const updated = await patchDocument(doc.documentId, { knowledgeSignal: next });
+      // A cleared signal is absent from the response: set it explicitly so the merge drops it.
+      replace({ ...updated, knowledgeSignal: updated.knowledgeSignal });
+    } catch (err) {
+      setError((err as Error).message || 'Failed to update the document.');
     } finally {
       setBusyId(null);
     }
@@ -73,5 +89,14 @@ export function useDocumentActions(
     }
   };
 
-  return { busyId, error, setError, toggleFavorite, toggleArchive, remove, reanalyze };
+  return {
+    busyId,
+    error,
+    setError,
+    toggleFavorite,
+    toggleKnowledge,
+    toggleArchive,
+    remove,
+    reanalyze,
+  };
 }

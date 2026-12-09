@@ -16,6 +16,7 @@ export default function FocusGoalBar({
   onSelect,
   onEdit,
   onDelete,
+  onPlan,
 }: {
   focus: FocusState;
   busy: boolean;
@@ -24,6 +25,7 @@ export default function FocusGoalBar({
   onSelect: (goalId: string | null) => Promise<void>;
   onEdit: (goalId: string, text: string) => Promise<void>;
   onDelete: (goalId: string) => Promise<void>;
+  onPlan: (goalId: string) => Promise<void>;
 }) {
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
@@ -128,7 +130,15 @@ export default function FocusGoalBar({
           <span>
             Showing what helps with <strong>{active.text}</strong>. Your profile is unchanged.
           </span>
-          <span className="flex shrink-0 gap-1">
+          <span className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void onPlan(active.goalId)}
+              className="cursor-pointer rounded-full border border-indigo-300 bg-white px-3 py-1 font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+            >
+              Reading plan
+            </button>
             <button
               type="button"
               onClick={startEdit}

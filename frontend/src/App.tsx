@@ -13,6 +13,8 @@ import NotificationsPage from './pages/app/NotificationsPage';
 import AddContentPage from './pages/app/AddContentPage';
 import LibraryPage from './pages/app/LibraryPage';
 import FocusPage from './pages/app/FocusPage';
+import ExploreTopicsPage from './pages/app/ExploreTopicsPage';
+import ReadingPlanPage from './pages/app/ReadingPlanPage';
 import FavoritesPage from './pages/app/FavoritesPage';
 import ToReadPage from './pages/app/ToReadPage';
 import DocumentDetailPage from './pages/app/DocumentDetailPage';
@@ -40,6 +42,8 @@ export default function App() {
             <Route index element={<FocusPage />} />
             <Route path="add" element={<AddContentPage />} />
             <Route path="library" element={<LibraryPage />} />
+            <Route path="topics" element={<ExploreTopicsPage />} />
+            <Route path="plans/:planId" element={<ReadingPlanPage />} />
             <Route path="favorites" element={<FavoritesPage />} />
             <Route path="to-read" element={<ToReadPage />} />
             <Route path="library/:documentId" element={<DocumentDetailPage />} />

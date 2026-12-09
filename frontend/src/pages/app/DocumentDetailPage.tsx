@@ -27,10 +27,12 @@ import {
   MAX_USER_LABELS_PER_DOC,
   MAX_USER_LABEL_LENGTH,
   KNOWLEDGE_SIGNAL_LABEL,
+  effectiveTopics,
   recommendationLabel,
 } from '@app/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import TopicEditor from '../../components/TopicEditor';
 
 const MAX_LABEL_SCAN_PAGES = 50;
 const MAX_VISIBLE_SUGGESTIONS = 20;
@@ -246,6 +248,18 @@ export default function DocumentDetailPage() {
       setDoc(updated);
     } catch (err) {
       setError((err as Error).message || 'Failed to update labels.');
+    }
+  };
+
+  // Correct the document's topics (null restores the AI-generated ones).
+  const handleSaveTopics = async (topics: string[] | null) => {
+    if (!documentId || !doc) return;
+    try {
+      setDoc(
+        await api.patch<KnowledgeDocument>(`/documents/${documentId}`, { userTopics: topics })
+      );
+    } catch (err) {
+      setError((err as Error).message || 'Failed to update topics.');
     }
   };
 
@@ -754,9 +768,12 @@ export default function DocumentDetailPage() {
               )}
 
               <div className="flex flex-wrap gap-x-6 gap-y-3 pt-1">
-                {doc.extraction.topics.length > 0 && (
-                  <TagList label="Topics" values={doc.extraction.topics} />
-                )}
+                <TopicEditor
+                  topics={effectiveTopics(doc)}
+                  aiTopics={doc.extraction.topics}
+                  isCustom={Boolean(doc.userTopics?.length)}
+                  onSave={handleSaveTopics}
+                />
                 {doc.extraction.concepts.length > 0 && (
                   <TagList label="Concepts" values={doc.extraction.concepts} />
                 )}

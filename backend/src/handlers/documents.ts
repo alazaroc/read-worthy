@@ -378,6 +378,16 @@ async function patchDocument(event: APIGatewayProxyEvent): Promise<APIGatewayPro
     }
   }
 
+  if (parsed.data.userTopics !== undefined) {
+    // null (or empty) restores the AI-generated topics.
+    if (parsed.data.userTopics === null || parsed.data.userTopics.length === 0) {
+      removes.push('userTopics');
+    } else {
+      sets.push('userTopics = :topics');
+      values[':topics'] = parsed.data.userTopics;
+    }
+  }
+
   let updateExpression = `SET ${sets.join(', ')}`;
   if (removes.length > 0) updateExpression += ` REMOVE ${removes.join(', ')}`;
 

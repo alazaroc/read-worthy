@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Sparkles, Star } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Compass, Sparkles, Star } from 'lucide-react';
 import {
   FAVORITES_LABEL,
   RECOMMENDATION_LABEL,
@@ -23,6 +23,7 @@ import {
   setActiveGoal,
   type GoalRecommendations,
 } from '../../lib/focus';
+import { createPlan } from '../../lib/plans';
 
 const NO_FOCUS: FocusState = { goals: [], activeGoalId: null };
 const MAX_ALSO_WORTH_A_LOOK = 4;
@@ -63,6 +64,7 @@ export default function FocusPage() {
     void load();
   }, [load]);
 
+  const navigate = useNavigate();
   const actions = useDocumentActions(setDocuments, load);
 
   const [focus, setFocus] = useState<FocusState>(NO_FOCUS);
@@ -201,6 +203,12 @@ export default function FocusPage() {
           </p>
         </div>
         <Link
+          to="/app/topics"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 hover:text-indigo-800"
+        >
+          <Compass className="h-4 w-4" /> Explore topics
+        </Link>
+        <Link
           to="/app/favorites"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 hover:text-amber-800"
         >
@@ -216,6 +224,12 @@ export default function FocusPage() {
         onCreate={(text) => runFocus(() => createGoal(text))}
         onSelect={(goalId) => runFocus(() => setActiveGoal(goalId))}
         onEdit={(goalId, text) => runFocus(() => editGoal(goalId, text))}
+        onPlan={(goalId) =>
+          runFocus(async () => {
+            const { plan } = await createPlan(goalId);
+            navigate(`/app/plans/${plan.planId}`);
+          })
+        }
         onDelete={(goalId) => runFocus(() => deleteGoal(goalId).then(() => undefined))}
       />
 
@@ -247,6 +261,7 @@ export default function FocusPage() {
             fullText
             onToggleFavorite={() => void actions.toggleFavorite(top)}
             onToggleArchive={() => void actions.toggleArchive(top)}
+            onKnowledge={(signal) => void actions.toggleKnowledge(top, signal)}
             onReanalyze={() => void actions.reanalyze(top)}
             onDelete={() => void actions.remove(top)}
           />
@@ -289,6 +304,7 @@ export default function FocusPage() {
                   busy={actions.busyId === doc.documentId}
                   onToggleFavorite={() => void actions.toggleFavorite(doc)}
                   onToggleArchive={() => void actions.toggleArchive(doc)}
+                  onKnowledge={(signal) => void actions.toggleKnowledge(doc, signal)}
                   onReanalyze={() => void actions.reanalyze(doc)}
                   onDelete={() => void actions.remove(doc)}
                 />

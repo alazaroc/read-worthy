@@ -14,9 +14,11 @@ import {
   RECOMMENDATION_STATE,
   summarizeAttention,
   type KnowledgeDocument,
+  type KnowledgeSignal,
   type LibraryResponse,
   type RecommendationState,
   type RecommendationTag,
+  effectiveTopics,
 } from '@app/shared';
 import { api } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
@@ -205,6 +207,25 @@ export default function LibraryPage() {
     }
   };
 
+  const toggleKnowledge = async (doc: KnowledgeDocument, signal: KnowledgeSignal) => {
+    setBusyId(doc.documentId);
+    try {
+      const next = doc.knowledgeSignal === signal ? null : signal;
+      const updated = await patchDocument(doc.documentId, { knowledgeSignal: next });
+      setDocuments((prev) =>
+        prev.map((item) =>
+          item.documentId === doc.documentId
+            ? { ...item, ...updated, knowledgeSignal: updated.knowledgeSignal }
+            : item
+        )
+      );
+    } catch (err) {
+      setError((err as Error).message || 'Failed to update the document.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const toggleArchive = async (doc: KnowledgeDocument) => {
     setBusyId(doc.documentId);
     try {
@@ -310,7 +331,7 @@ export default function LibraryPage() {
     }
     if (tagFilter) filtered = filtered.filter((doc) => doc.tags?.includes(tagFilter));
     if (topicFilter) {
-      filtered = filtered.filter((doc) => doc.extraction?.topics?.includes(topicFilter));
+      filtered = filtered.filter((doc) => effectiveTopics(doc).includes(topicFilter));
     }
     if (labelFilter) {
       filtered = filtered.filter((doc) => doc.userLabels?.includes(labelFilter));
@@ -349,7 +370,7 @@ export default function LibraryPage() {
   const presentTopics = useMemo(() => {
     const topicCounts = new Map<string, number>();
     for (const doc of documents) {
-      for (const topic of doc.extraction?.topics ?? []) {
+      for (const topic of effectiveTopics(doc)) {
         const value = topic.trim();
         if (value) topicCounts.set(value, (topicCounts.get(value) ?? 0) + 1);
       }
@@ -701,6 +722,7 @@ export default function LibraryPage() {
                     onOpen={rememberContext}
                     onToggleFavorite={() => void toggleFavorite(doc)}
                     onToggleArchive={() => void toggleArchive(doc)}
+                    onKnowledge={(signal) => void toggleKnowledge(doc, signal)}
                     onReanalyze={() => void reanalyzeDoc(doc)}
                     onDelete={() => void deleteDoc(doc)}
                   />

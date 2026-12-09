@@ -71,6 +71,58 @@ export interface LibraryResponse {
   nextCursor?: string;
 }
 
+/** Shapes of the focus / topics / plans endpoints (kept local; see backend handlers). */
+export interface LearningGoal {
+  goalId: string;
+  text: string;
+  keywords: string[];
+  lastUsedAt: string;
+}
+export interface FocusState {
+  goals: LearningGoal[];
+  activeGoalId: string | null;
+  goal?: LearningGoal;
+}
+export interface ContextualItem {
+  documentId: string;
+  title: string;
+  url: string;
+  minutes: number | null;
+  archived?: boolean;
+  globalState: 'READ' | 'SKIM' | 'SKIP';
+  globalPriority: number;
+  contextualState: 'READ' | 'SKIM' | 'SKIP';
+  contextualPriority: number;
+  change: 'promoted' | 'demoted' | 'same';
+  reason: string;
+}
+export interface GoalRecommendations {
+  goal: LearningGoal;
+  items: ContextualItem[];
+  excluded: Record<string, number>;
+}
+export interface TopicGroup {
+  name: string;
+  aliases: string[];
+  documentIds: string[];
+  counts: Record<'READ' | 'SKIM' | 'SKIP', number>;
+  pending: number;
+  pendingMinutes: number | null;
+}
+export interface PlanResponse {
+  plan: {
+    planId: string;
+    goalId: string;
+    goalText: string;
+    items: unknown[];
+    leftOut: unknown[];
+    gaps: string[];
+    done: string[];
+    totalMinutes: number;
+  };
+  stale: boolean;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly body: string;
@@ -136,6 +188,52 @@ export class KizApiClient {
   /** GET /documents/{documentId} — fetch one document's full detail. */
   async getDocument(documentId: string): Promise<KnowledgeDocument> {
     return this.request<KnowledgeDocument>('GET', `/documents/${encodeURIComponent(documentId)}`);
+  }
+
+  /** GET /topics — topic groups with counts per recommendation. */
+  async listTopics(): Promise<{ groups: TopicGroup[] }> {
+    return this.request('GET', '/topics');
+  }
+
+  /** GET /focus — the user's learning goals and the active one. */
+  async getFocus(): Promise<FocusState> {
+    return this.request('GET', '/focus');
+  }
+
+  /** POST /focus/goals — create (or reuse) a goal and make it active. */
+  async createGoal(text: string): Promise<FocusState> {
+    return this.request('POST', '/focus/goals', JSON.stringify({ text }));
+  }
+
+  /** PUT /focus/active — switch goal, or null to return to general recommendations. */
+  async setActiveGoal(goalId: string | null): Promise<FocusState> {
+    return this.request('PUT', '/focus/active', JSON.stringify({ goalId }));
+  }
+
+  /** GET /focus/recommendations — contextual ranking for a goal. */
+  async getContextualRecommendations(
+    goalId: string,
+    includeArchived = false
+  ): Promise<GoalRecommendations> {
+    const qs = `goalId=${encodeURIComponent(goalId)}${includeArchived ? '&includeArchived=true' : ''}`;
+    return this.request('GET', `/focus/recommendations?${qs}`);
+  }
+
+  /** POST /plans — build and save a reading plan for a goal. */
+  async createPlan(goalId: string): Promise<PlanResponse> {
+    return this.request('POST', '/plans', JSON.stringify({ goalId }));
+  }
+
+  /** GET /plans/{planId}. */
+  async getPlan(planId: string): Promise<PlanResponse> {
+    return this.request('GET', `/plans/${encodeURIComponent(planId)}`);
+  }
+
+  /** GET /plans — saved plans (summaries). */
+  async listPlans(): Promise<{
+    plans: Array<{ planId: string; goalText: string; updatedAt: string }>;
+  }> {
+    return this.request('GET', '/plans');
   }
 
   private async request<T>(method: string, path: string, body?: string): Promise<T> {

@@ -22,6 +22,8 @@ import {
   handleSubmitUrls,
   handleListRecommendations,
   handleExplainDocument,
+  handleContextualRecommendations,
+  handleSetCurrentFocus,
 } from '../src/tools.js';
 
 // A fetch stub that records the last call and returns a canned JSON response.
@@ -51,12 +53,17 @@ function clientWith(fetchImpl: FetchLike): KizApiClient {
 
 // ── 1. Contract: three tools with the expected names + schemas ───────────────
 
-test('exposes exactly the four expected tools', () => {
+test('exposes exactly the expected tools', () => {
   const names = TOOL_DEFINITIONS.map((t) => t.name).sort();
   assert.deepEqual(names, [
+    'create_reading_plan',
     'explain_document',
+    'get_contextual_recommendations',
+    'get_reading_plan',
     'list_recommendations',
+    'list_topics',
     'organize_document',
+    'set_current_focus',
     'submit_urls',
   ]);
 });
@@ -330,4 +337,53 @@ test('loadConfig rejects password mode without a client id', () => {
 
 test('loadConfig rejects when no auth is provided', () => {
   assert.throws(() => loadConfig({ READ_WORTHY_API_URL: 'https://api.test' }), ConfigError);
+});
+
+// ── Focus, topics and plans reuse the backend; the MCP only maps calls ───────
+
+test('get_contextual_recommendations creates the goal, then asks the backend to rank for it', async () => {
+  const calls: Array<{ method?: string; url: string }> = [];
+  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+    calls.push({ method: init?.method, url: String(url) });
+    const u = String(url);
+    const body = u.endsWith('/focus/goals')
+      ? { goals: [], activeGoalId: 'g1', goal: { goalId: 'g1', text: 'Anthropic' } }
+      : {
+          goal: { goalId: 'g1', text: 'Anthropic' },
+          excluded: { archived: 1 },
+          items: [
+            {
+              documentId: 'd1',
+              title: 'Exam guide',
+              url: 'https://e.com',
+              minutes: 8,
+              globalState: 'SKIP',
+              contextualState: 'READ',
+              change: 'promoted',
+              reason: 'Matches this goal.',
+            },
+          ],
+        };
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) } as Response;
+  }) as unknown as FetchLike;
+
+  const result = await handleContextualRecommendations(clientWith(fetchImpl), {
+    goal: 'Anthropic',
+    includeArchived: true,
+  });
+  const parsed = JSON.parse(result.content[0].text);
+  assert.equal(parsed.documents[0].recommendationForGoal, 'READ');
+  assert.equal(parsed.documents[0].generalRecommendation, 'SKIP');
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.url.replace('https://example.test', '')}`),
+    ['POST /focus/goals', 'GET /focus/recommendations?goalId=g1&includeArchived=true']
+  );
+});
+
+test('set_current_focus with null returns to general recommendations', async () => {
+  const { fetch, calls } = stubFetch(200, { goals: [], activeGoalId: null });
+  const result = await handleSetCurrentFocus(clientWith(fetch), { goal: null });
+  assert.equal(JSON.parse(result.content[0].text).activeGoal, null);
+  assert.equal(calls[0].init?.method, 'PUT');
+  assert.equal(calls[0].init?.body, JSON.stringify({ goalId: null }));
 });

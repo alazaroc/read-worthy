@@ -6,7 +6,9 @@ import {
   ArchiveRestore,
   BookOpen,
   Clock,
+  CheckCheck,
   ChevronDown,
+  Lightbulb,
   ExternalLink,
   Target,
   MoreHorizontal,
@@ -20,6 +22,7 @@ import {
   RECOMMENDATION_LABEL,
   type ContextualChange,
   type KnowledgeDocument,
+  type KnowledgeSignal,
   type RecommendationState,
 } from '@app/shared';
 
@@ -91,9 +94,11 @@ function MoreMenu({
   onReanalyze,
   onToggleArchive,
   onDelete,
+  onKnowledge,
 }: {
   doc: KnowledgeDocument;
   busy: boolean;
+  onKnowledge?: (signal: KnowledgeSignal) => void;
   onReanalyze: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
@@ -139,6 +144,19 @@ function MoreMenu({
           role="menu"
           className="absolute bottom-full right-0 z-20 mb-1 w-44 overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg"
         >
+          {onKnowledge && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => run(() => onKnowledge('known'))}
+              className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-xs text-gray-700 hover:bg-gray-50"
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              {doc.knowledgeSignal === 'known'
+                ? 'Not known after all'
+                : KNOWLEDGE_SIGNAL_LABEL.known}
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -186,6 +204,7 @@ export default function DocumentRow({
   onToggleArchive,
   onReanalyze,
   onDelete,
+  onKnowledge,
   contextual,
 }: {
   doc: KnowledgeDocument;
@@ -198,6 +217,8 @@ export default function DocumentRow({
   onToggleArchive: () => void;
   onReanalyze: () => void;
   onDelete: () => void;
+  /** Quick "Already read" / "I know this" toggle. Opening a link never implies either. */
+  onKnowledge?: (signal: KnowledgeSignal) => void;
 }) {
   const title = doc.metadata?.title?.trim() || doc.canonicalUrl || doc.rawUrl;
   const domain = doc.metadata?.sourceDomain ?? doc.canonicalUrl;
@@ -370,8 +391,24 @@ export default function DocumentRow({
             <Star className={`h-3.5 w-3.5 ${doc.starred ? 'fill-current' : ''}`} />
             {doc.starred ? 'Favorited' : FAVORITE_LABEL}
           </button>
+          {onKnowledge && (
+            <button
+              type="button"
+              onClick={() => onKnowledge('read')}
+              disabled={busy}
+              aria-pressed={doc.knowledgeSignal === 'read'}
+              title={doc.knowledgeSignal === 'read' ? 'Mark as not read' : 'Mark as already read'}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded px-2 py-1 text-xs font-medium hover:bg-sky-50 disabled:opacity-50 ${
+                doc.knowledgeSignal === 'read' ? 'text-sky-700' : 'text-gray-500 hover:text-sky-700'
+              }`}
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span>{doc.knowledgeSignal === 'read' ? 'Read' : 'Mark read'}</span>
+            </button>
+          )}
           <MoreMenu
             doc={doc}
+            onKnowledge={onKnowledge}
             busy={busy}
             onReanalyze={onReanalyze}
             onToggleArchive={onToggleArchive}

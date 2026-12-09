@@ -118,6 +118,7 @@ export interface KnowledgeDocument extends Timestamped {
   s3ContentRef?: string; // set when raw content >300KB (Req 4.7)
   archived?: boolean; // user lifecycle: archived documents are hidden by default
   starred?: boolean; // user favorite (★); API name kept for backwards compatibility
+  userTopics?: string[]; // user-corrected topics; when set they replace extraction.topics for grouping and goals
   userLabels?: string[]; // user's own free-form labels for organizing (e.g. "AWS SAA-C03")
   userFeedback?: 'up' | 'down'; // was the VERDICT accurate? Quality signal only; never tunes ranking
   contentPreference?: ContentPreference; // explicit "more/less like this" for FUTURE ranking

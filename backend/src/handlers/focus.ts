@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
-import { GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import {
   MAX_GOAL_KEYWORDS,
   MAX_LEARNING_GOALS,
@@ -8,11 +8,11 @@ import {
   goalTextSchema,
   recommendForGoal,
   type FocusState,
-  type GoalDocument,
   type LearningGoal,
 } from '@app/shared';
 import { ddb } from '../lib/dynamo.js';
 import { authenticate, parseBody } from '../lib/handler-utils.js';
+import { loadOwnerDocuments } from '../lib/owner-documents.js';
 import { bedrockExpandGoal } from '../lib/bedrock.js';
 import { badRequest, created, noContent, notFound, ok, serverError } from '../lib/response.js';
 import { newId, now } from '../lib/ids.js';
@@ -179,29 +179,6 @@ async function setActive(event: APIGatewayProxyEvent): Promise<APIGatewayProxyRe
   return ok(state);
 }
 
-async function loadOwnerDocuments(ownerId: string): Promise<GoalDocument[]> {
-  const docs: GoalDocument[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(
-      new QueryCommand({
-        TableName: TABLE_NAMES.DOCUMENTS,
-        IndexName: 'byOwner',
-        KeyConditionExpression: 'ownerId = :o',
-        ExpressionAttributeValues: { ':o': ownerId },
-        ExclusiveStartKey: startKey,
-      })
-    );
-    for (const item of (page.Items ?? []) as GoalDocument[]) {
-      // Skip the COUNTS#/USAGE#/DEFERRED# aggregates that share the table.
-      if (/^(COUNTS|USAGE|DEFERRED|FOCUS)#/.test(item.documentId)) continue;
-      docs.push(item);
-    }
-    startKey = page.LastEvaluatedKey as Record<string, unknown> | undefined;
-  } while (startKey);
-  return docs;
-}
-
 async function recommend(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
   const auth = await authenticate(event);
   if ('error' in auth) return auth.error;
@@ -213,6 +190,8 @@ async function recommend(event: APIGatewayProxyEvent): Promise<APIGatewayProxyRe
   const goal = state.goals.find((g) => g.goalId === wanted);
   if (!goal) return notFound('Goal');
 
-  const result = recommendForGoal(await loadOwnerDocuments(ownerId), goal);
+  const result = recommendForGoal(await loadOwnerDocuments(ownerId), goal, {
+    includeArchived: event.queryStringParameters?.includeArchived === 'true',
+  });
   return ok({ goal, ...result });
 }

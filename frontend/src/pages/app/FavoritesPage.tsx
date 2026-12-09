@@ -83,6 +83,7 @@ export default function FavoritesPage() {
                 busy={actions.busyId === doc.documentId}
                 onToggleFavorite={() => void actions.toggleFavorite(doc)}
                 onToggleArchive={() => void actions.toggleArchive(doc)}
+                onKnowledge={(signal) => void actions.toggleKnowledge(doc, signal)}
                 onReanalyze={() => void actions.reanalyze(doc)}
                 onDelete={() => void actions.remove(doc)}
               />

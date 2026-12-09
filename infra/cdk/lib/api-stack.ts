@@ -293,6 +293,24 @@ export class ApiStack extends cdk.Stack {
     route([M.PUT], '/focus/active', focusFn);
     route([M.GET], '/focus/recommendations', focusFn);
 
+    // ── Topics + reading plans (deterministic, no Bedrock) ───────────────────
+    // Merges and plans live in the users table (TOPICS#/PLANS#<sub>).
+    const topicsFn = fn('TopicsFn', 'topics.ts');
+    tables.users.grantReadWriteData(topicsFn);
+    tables.documents.grantReadData(topicsFn);
+    grantQueryIndexes(topicsFn, tableNames.documents); // GSI byOwner
+    route([M.GET], '/topics', topicsFn);
+    route([M.PUT], '/topics/aliases', topicsFn);
+
+    const plansFn = fn('PlansFn', 'plans.ts');
+    tables.users.grantReadWriteData(plansFn);
+    tables.documents.grantReadData(plansFn);
+    grantQueryIndexes(plansFn, tableNames.documents); // GSI byOwner
+    route([M.GET, M.POST], '/plans', plansFn);
+    route([M.GET, M.DELETE], '/plans/{planId}', plansFn);
+    route([M.POST], '/plans/{planId}/refresh', plansFn);
+    route([M.PUT], '/plans/{planId}/progress', plansFn);
+
     // ── Analysis worker (SQS-triggered; the ONLY Bedrock/S3 component) ────────
     // Not built via the `fn` helper: it needs a 120s per-document budget
     // (Req 3.9), more memory, reserved concurrency, and no API route — it is

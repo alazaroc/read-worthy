@@ -1,5 +1,5 @@
 /**
- * The four Read Worthy MCP tools.
+ * The Read Worthy MCP tools.
  *
  * Each tool is a thin wrapper over a single deployed API endpoint — this server
  * never scores or classifies anything itself. Input is validated with zod; the
@@ -78,6 +78,67 @@ export const organizeDocumentInput = {
 export const explainDocumentInput = {
   documentId: z.string().min(1, 'documentId is required'),
 } as const;
+
+export const listTopicsInput = {
+  query: z
+    .string()
+    .trim()
+    .max(60)
+    .optional()
+    .describe('Only topics whose name contains this text.'),
+} as const;
+
+export const setCurrentFocusInput = {
+  goal: z
+    .string()
+    .trim()
+    .min(2)
+    .max(200)
+    .nullable()
+    .describe(
+      'What the user wants to learn now, e.g. "Anthropic certifications". null returns to general recommendations.'
+    ),
+} as const;
+
+export const contextualRecommendationsInput = {
+  goal: z
+    .string()
+    .trim()
+    .min(2)
+    .max(200)
+    .optional()
+    .describe(
+      'Learning goal. Omit to use the active one. A new goal text becomes the active goal.'
+    ),
+  includeArchived: z
+    .boolean()
+    .optional()
+    .describe('Also list archived links, flagged, for reference. They are never promoted.'),
+} as const;
+
+export const createReadingPlanInput = {
+  goal: z
+    .string()
+    .trim()
+    .min(2)
+    .max(200)
+    .optional()
+    .describe('Learning goal to plan for. Omit to use the active goal.'),
+} as const;
+
+export const getReadingPlanInput = {
+  planId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Plan id. Omit for the most recently updated plan.'),
+} as const;
+
+export const listTopicsSchema = z.object(listTopicsInput);
+export const setCurrentFocusSchema = z.object(setCurrentFocusInput);
+export const contextualRecommendationsSchema = z.object(contextualRecommendationsInput);
+export const createReadingPlanSchema = z.object(createReadingPlanInput);
+export const getReadingPlanSchema = z.object(getReadingPlanInput);
 
 export const submitUrlsSchema = z.object(submitUrlsInput);
 export const listRecommendationsSchema = z.object(listRecommendationsInput);
@@ -186,6 +247,100 @@ export async function handleExplainDocument(
   });
 }
 
+export async function handleListTopics(
+  client: KizApiClient,
+  args: z.infer<typeof listTopicsSchema>
+): Promise<ToolResult> {
+  const { groups } = await client.listTopics();
+  const q = args.query?.toLowerCase();
+  return text(
+    groups
+      .filter((g) => !q || [g.name, ...g.aliases].some((n) => n.toLowerCase().includes(q)))
+      .map((g) => ({
+        topic: g.name,
+        alsoKnownAs: g.aliases,
+        links: g.documentIds.length,
+        read: g.counts.READ,
+        skim: g.counts.SKIM,
+        skip: g.counts.SKIP,
+        minutesLeftToRead: g.pendingMinutes,
+      }))
+  );
+}
+
+/** Make `goal` the active goal (creating it if new) or clear it with null. */
+async function resolveGoal(client: KizApiClient, goal?: string | null) {
+  if (goal) {
+    const state = await client.createGoal(goal);
+    return state.goal ?? state.goals.find((g) => g.goalId === state.activeGoalId);
+  }
+  const state = await client.getFocus();
+  return state.goals.find((g) => g.goalId === state.activeGoalId);
+}
+
+export async function handleSetCurrentFocus(
+  client: KizApiClient,
+  args: z.infer<typeof setCurrentFocusSchema>
+): Promise<ToolResult> {
+  if (args.goal === null) {
+    await client.setActiveGoal(null);
+    return text({
+      activeGoal: null,
+      note: 'Back to general recommendations. Your profile is unchanged.',
+    });
+  }
+  const goal = await resolveGoal(client, args.goal);
+  return text({ activeGoal: goal?.text ?? null, note: 'Your Knowledge Profile is unchanged.' });
+}
+
+export async function handleContextualRecommendations(
+  client: KizApiClient,
+  args: z.infer<typeof contextualRecommendationsSchema>
+): Promise<ToolResult> {
+  const goal = await resolveGoal(client, args.goal);
+  if (!goal) return text('No active goal. Pass a goal or call set_current_focus first.');
+  const result = await client.getContextualRecommendations(goal.goalId, args.includeArchived);
+  return text({
+    goal: goal.text,
+    excluded: result.excluded,
+    documents: result.items.map((i) => ({
+      documentId: i.documentId,
+      title: i.title,
+      url: i.url,
+      recommendationForGoal: i.contextualState,
+      generalRecommendation: i.globalState,
+      change: i.change,
+      why: i.reason,
+      minutes: i.minutes,
+      archived: Boolean(i.archived),
+    })),
+  });
+}
+
+export async function handleCreateReadingPlan(
+  client: KizApiClient,
+  args: z.infer<typeof createReadingPlanSchema>
+): Promise<ToolResult> {
+  const goal = await resolveGoal(client, args.goal);
+  if (!goal) return text('No active goal. Pass a goal or call set_current_focus first.');
+  const { plan } = await client.createPlan(goal.goalId);
+  return text(plan);
+}
+
+export async function handleGetReadingPlan(
+  client: KizApiClient,
+  args: z.infer<typeof getReadingPlanSchema>
+): Promise<ToolResult> {
+  let planId = args.planId;
+  if (!planId) {
+    const { plans } = await client.listPlans();
+    planId = [...plans].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]?.planId;
+  }
+  if (!planId) return text('No reading plans yet. Use create_reading_plan.');
+  const { plan, stale } = await client.getPlan(planId);
+  return text({ ...plan, stale });
+}
+
 /** Merge label additions/removals into the current set (the API replaces it whole). */
 export function mergeLabels(
   current: string[],
@@ -269,6 +424,58 @@ export const TOOL_DEFINITIONS = [
     inputSchema: organizeDocumentInput,
     schema: organizeDocumentSchema,
     handler: handleOrganizeDocument,
+  },
+  {
+    name: 'list_topics',
+    title: 'List Read Worthy topics',
+    description:
+      'List the topics detected across the library with link counts per recommendation ' +
+      '(Read/Skim/Skip) and estimated minutes left to read. Maps to GET /topics.',
+    inputSchema: listTopicsInput,
+    schema: listTopicsSchema,
+    handler: handleListTopics,
+  },
+  {
+    name: 'set_current_focus',
+    title: 'Set the current learning goal',
+    description:
+      'Set what the user wants to learn now (a temporary goal), or null to go back to general ' +
+      'recommendations. It never edits the permanent Knowledge Profile. Maps to POST /focus/goals and PUT /focus/active.',
+    inputSchema: setCurrentFocusInput,
+    schema: setCurrentFocusSchema,
+    handler: handleSetCurrentFocus,
+  },
+  {
+    name: 'get_contextual_recommendations',
+    title: 'Recommendations for the current goal',
+    description:
+      'Re-rank the saved links for a learning goal: includes links that are Skip in the general ' +
+      'ranking but matter for this goal, with the reason. Archived and already-read/known links are ' +
+      'left out (archived ones are listed, flagged, with includeArchived). Maps to GET /focus/recommendations.',
+    inputSchema: contextualRecommendationsInput,
+    schema: contextualRecommendationsSchema,
+    handler: handleContextualRecommendations,
+  },
+  {
+    name: 'create_reading_plan',
+    title: 'Create a reading plan',
+    description:
+      "Build and save an ordered reading plan for a goal from the user's own saved links: " +
+      'introductory before advanced, redundant links left out, inferred gaps, minutes per item. ' +
+      'No official syllabus is assumed. Maps to POST /plans.',
+    inputSchema: createReadingPlanInput,
+    schema: createReadingPlanSchema,
+    handler: handleCreateReadingPlan,
+  },
+  {
+    name: 'get_reading_plan',
+    title: 'Get a reading plan',
+    description:
+      'Fetch a saved reading plan with progress and whether it is stale (library or goal changed). ' +
+      'Omit planId for the latest. Maps to GET /plans/{planId}.',
+    inputSchema: getReadingPlanInput,
+    schema: getReadingPlanSchema,
+    handler: handleGetReadingPlan,
   },
 ] as const;
 

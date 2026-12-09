@@ -140,6 +140,17 @@ export const documentPatchSchema = z
         message: `Each label is at most ${MAX_USER_LABEL_LENGTH} characters`,
       })
       .optional(),
+    // Corrected topics (replace the AI-generated ones for grouping and goals).
+    // null restores the AI topics. Distinct from userLabels (personal tags).
+    userTopics: z
+      .array(z.string().transform((s) => s.trim()))
+      .transform((arr) => Array.from(new Set(arr.filter((s) => s.length > 0))))
+      .refine((arr) => arr.length <= 12, { message: 'At most 12 topics' })
+      .refine((arr) => arr.every((s) => s.length <= 60), {
+        message: 'Each topic is at most 60 characters',
+      })
+      .nullable()
+      .optional(),
   })
   .refine(
     (v) =>
@@ -148,7 +159,8 @@ export const documentPatchSchema = z
       v.userFeedback !== undefined ||
       v.contentPreference !== undefined ||
       v.knowledgeSignal !== undefined ||
-      v.userLabels !== undefined,
+      v.userLabels !== undefined ||
+      v.userTopics !== undefined,
     {
       message: 'Nothing to update',
     }
@@ -206,6 +218,25 @@ export const goalTextSchema = z.object({
 });
 
 export const activeGoalSchema = z.object({ goalId: z.string().min(1).max(64).nullable() });
+
+// Topic merges: alias (any spelling) -> canonical topic name. Replace-all.
+export const topicAliasesSchema = z.object({
+  aliases: z
+    .record(z.string().trim().min(1).max(60), z.string().trim().min(1).max(60))
+    .refine((r) => Object.keys(r).length <= 300, { message: 'Too many topic merges' }),
+});
+
+// Reading plans.
+export const planCreateSchema = z
+  .object({
+    goalId: z.string().min(1).max(64),
+  })
+  .strict();
+
+export const planProgressSchema = z.object({
+  documentId: z.string().min(1).max(128),
+  done: z.boolean(),
+});
 
 // Inferred types
 export type AdminCreateUserInput = z.infer<typeof adminCreateUserSchema>;
