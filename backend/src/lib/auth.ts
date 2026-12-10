@@ -5,7 +5,8 @@ import { ROLES, type Role } from '@app/shared';
 const verifier = CognitoJwtVerifier.create({
   userPoolId: process.env.COGNITO_USER_POOL_ID!,
   tokenUse: 'id',
-  clientId: process.env.COGNITO_CLIENT_ID!,
+  // One id, or a comma-separated list (web app client plus the remote MCP client).
+  clientId: process.env.COGNITO_CLIENT_ID?.split(',').map((id) => id.trim()) as string[],
 });
 
 export interface AuthContext {

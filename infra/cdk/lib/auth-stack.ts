@@ -43,6 +43,15 @@ export class AuthStack extends cdk.Stack {
     // Loopback redirect used by `read-worthy-login` (mcp-server/src/oauth-login.ts).
     // Cognito matches redirect URIs exactly, so the port is fixed there too.
     const mcpLoginCallbackUrl = 'http://localhost:53682/callback';
+    // Redirect URIs of remote MCP clients (ChatGPT shows its exact URI when you add the
+    // connector). Comma-separated, matched byte for byte by Cognito.
+    const mcpRedirectUris = (
+      (this.node.tryGetContext('mcpRedirectUris') as string | undefined) ??
+      'https://chatgpt.com/connector_platform_oauth_redirect'
+    )
+      .split(',')
+      .map((u) => u.trim())
+      .filter(Boolean);
 
     // Pre-signup trigger: auto-confirm new accounts so users enter the app
     // without a mandatory email-verification step (verification becomes a
@@ -161,6 +170,37 @@ export class AuthStack extends cdk.Stack {
         .withStandardAttributes({ email: true, profilePicture: true })
         .withCustomAttributes('role'),
     });
+
+    // App client for the remote MCP endpoint (ChatGPT and other cloud MCP clients). Public
+    // client with PKCE, separate from the web app so it can be revoked on its own. Its
+    // sign-in goes through the Hosted UI, so it exists only when that domain does.
+    if (googleEnabled) {
+      const mcpClient = this.userPool.addClient('McpClient', {
+        userPoolClientName: naming.standard('mcp-client'),
+        generateSecret: false,
+        accessTokenValidity: cdk.Duration.hours(1),
+        idTokenValidity: cdk.Duration.hours(1),
+        refreshTokenValidity: cdk.Duration.days(30),
+        preventUserExistenceErrors: true,
+        supportedIdentityProviders,
+        oAuth: {
+          flows: { authorizationCodeGrant: true },
+          scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+          callbackUrls: mcpRedirectUris,
+          logoutUrls: mcpRedirectUris,
+        },
+        readAttributes: new cognito.ClientAttributes()
+          .withStandardAttributes({ email: true, emailVerified: true })
+          .withCustomAttributes('role'),
+        writeAttributes: new cognito.ClientAttributes(),
+      });
+      mcpClient.node.addDependency(googleIdp!);
+      new ssm.StringParameter(this, 'McpClientIdParam', {
+        parameterName: naming.ssm('mcp-client-id'),
+        stringValue: mcpClient.userPoolClientId,
+      });
+      new cdk.CfnOutput(this, 'McpClientId', { value: mcpClient.userPoolClientId });
+    }
 
     // The client must not be created before the Google IdP exists, or the
     // first deploy races and rejects GOOGLE as an unknown provider.

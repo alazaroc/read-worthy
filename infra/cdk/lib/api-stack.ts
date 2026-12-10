@@ -111,9 +111,20 @@ export class ApiStack extends cdk.Stack {
       resourceName: profileTokensParamName.replace(/^\//, ''),
     });
 
+    // Remote MCP endpoint (ChatGPT and other cloud MCP clients). It signs in through the
+    // Cognito Hosted UI, so it exists only when Google sign-in (and with it the Hosted UI
+    // domain and the MCP app client, see auth-stack.ts) is configured.
+    const remoteMcpEnabled = Boolean(
+      this.node.tryGetContext('googleClientId') && this.node.tryGetContext('googleClientSecret')
+    );
+    const mcpClientId = remoteMcpEnabled
+      ? ssm.StringParameter.valueForStringParameter(this, naming.ssm('mcp-client-id'))
+      : undefined;
+
     const commonEnv = {
       COGNITO_USER_POOL_ID: userPoolId,
-      COGNITO_CLIENT_ID: userPoolClientId,
+      // Comma-separated: the web app client plus, when enabled, the MCP client.
+      COGNITO_CLIENT_ID: mcpClientId ? `${userPoolClientId},${mcpClientId}` : userPoolClientId,
       TABLE_USERS: tableNames.users,
       TABLE_PROFILES: tableNames.profiles,
       TABLE_BATCHES: tableNames.batches,
@@ -124,7 +135,12 @@ export class ApiStack extends cdk.Stack {
 
     // ── HTTP API (API Gateway v2): cheaper and faster than REST, with a native JWT authorizer. ──
     const authorizer = new authorizers.HttpUserPoolAuthorizer('Authorizer', userPool, {
-      userPoolClients: [userPoolClient],
+      userPoolClients: [
+        userPoolClient,
+        ...(mcpClientId
+          ? [cognito.UserPoolClient.fromUserPoolClientId(this, 'McpClient', mcpClientId)]
+          : []),
+      ],
       identitySource: ['$request.header.Authorization'],
     });
 
@@ -185,6 +201,45 @@ export class ApiStack extends cdk.Stack {
       httpApi.addRoutes({ path: routePath, methods, integration: intFor(f) });
 
     const M = apigwv2.HttpMethod;
+
+    // ── Remote MCP endpoint + OAuth facade (mcp-server/src/remote.ts) ──
+    // Public routes: the Lambda checks the bearer token itself so it can answer 401 with
+    // the WWW-Authenticate challenge that starts the OAuth flow (the JWT authorizer cannot).
+    // Every tool call is forwarded to this same API with the caller's token.
+    if (mcpClientId) {
+      const remoteMcpFn = new NodejsFunction(this, 'RemoteMcpFn', {
+        functionName: naming.standard('remote-mcp'),
+        entry: path.join(__dirname, '../../../mcp-server/src/remote.ts'),
+        handler: 'handler',
+        runtime: lambda.Runtime.NODEJS_26_X,
+        architecture: lambda.Architecture.ARM_64,
+        tracing: lambda.Tracing.ACTIVE,
+        environment: {
+          MCP_CLIENT_ID: mcpClientId,
+          HOSTED_UI_DOMAIN: ssm.StringParameter.valueForStringParameter(
+            this,
+            naming.ssm('hosted-ui-domain')
+          ),
+        },
+        bundling: { externalModules: ['@aws-sdk/*'], minify: true },
+        timeout: cdk.Duration.seconds(29),
+        memorySize: 512,
+      });
+      const publicRoute = (methods: apigwv2.HttpMethod[], routePath: string) =>
+        httpApi.addRoutes({
+          path: routePath,
+          methods,
+          integration: intFor(remoteMcpFn),
+          authorizer: new apigwv2.HttpNoneAuthorizer(),
+        });
+      publicRoute([M.POST, M.GET, M.DELETE], '/mcp');
+      publicRoute([M.GET], '/oauth/authorize');
+      publicRoute([M.POST], '/oauth/token');
+      for (const doc of ['oauth-protected-resource', 'oauth-authorization-server']) {
+        publicRoute([M.GET], `/.well-known/${doc}`);
+        publicRoute([M.GET], `/.well-known/${doc}/mcp`);
+      }
+    }
 
     // Bedrock InvokeModel resources for the configured model, shared by every
     // Lambda that calls Bedrock (the analysis worker scores docs; the profile
