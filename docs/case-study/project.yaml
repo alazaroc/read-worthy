@@ -15,7 +15,7 @@ status: "active"
 caseStudyVisibility: "public"
 
 # draft | in-review | approved. Only "approved" can be exported.
-reviewStatus: "approved"
+reviewStatus: "in-review"
 lastReviewedAt: "2026-12-10"
 
 # lite: short report, diagram optional | full: all sections substantive, diagram + decisions required

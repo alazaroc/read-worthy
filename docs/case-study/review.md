@@ -1,13 +1,13 @@
 ---
 schemaVersion: '1.0'
 id: 'read-worthy'
-reviewStatus: 'approved'
-reviewer: 'Alejandro Lázaro'
-reviewedAt: '2026-12-10'
-approvedVisibility: 'public'
-contentHash: 'sha256:b755a5bfb5ae8e7a40bd668317bba6d57cdd8248947e82a28048c672e9b6125e'
-sourceHash: 'sha256:9a484bb099aac649910c4076896e20be43ed7fe3d338ab804a444470a6875ced'
-sourceCommit: 'f2cdc43243c9de8673c80d2518c6f4f437decf00'
+reviewStatus: 'in-review'
+reviewer: null
+reviewedAt: null
+approvedVisibility: null
+contentHash: null
+sourceHash: null
+sourceCommit: null
 ---
 
 # Revisión interna del Project Case Study
@@ -78,3 +78,13 @@ Discrepancias del catálogo resueltas en `_data/projects_{en,es}.yml`: inicio a 
 La sección «Full technical report» no se muestra: se omite el bloque `technicalDeepDive` de `blog.json`.
 
 Versión: `package.json` raíz y etiqueta `v1.3.0`; el documento de hoja de ruta llama «2.0» al trabajo posterior. El informe lo describe como «llamado 2.0 en el documento de hoja de ruta» hasta que se decida la versión.
+
+## Revisión del 2026-12-10, noche (pendiente de aprobar)
+
+Cambios desde la aprobación anterior:
+
+- Uso medido en solo lectura (Cognito, DynamoDB, CloudWatch): 2 cuentas en el pool (una de pruebas), 33 enlaces analizados por una persona, invocaciones de Lambda por mes y 109 ejecuciones del worker. Sin analítica web. Sección 7 y bloque de costes.
+- Pensado para un lector sin acceso al código: tests descritos por tipo y no por fichero; sin hashes de commit, nombres de funciones ni variables de entorno en el informe; componentes de arquitectura reducidos a 5 que añaden algo al diagrama.
+- Endpoint MCP remoto (Lambda nueva desde el 10-dic): secciones 1, 4 y 9, diagrama con 9 handlers, componente y hito en la línea temporal.
+- Galería del catálogo: 3 capturas nuevas con la cuenta de pruebas (objetivo, plan de lectura y Explore topics); `productGallery.maxItems` pasa a 8.
+- Referencias `path:line` de `api-stack.ts`, `auth-stack.ts` y `README.md` recalculadas.

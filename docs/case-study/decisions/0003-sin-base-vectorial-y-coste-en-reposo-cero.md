@@ -30,4 +30,4 @@ Si los usuarios acumulan miles de documentos o la novedad por cadenas resulta in
 
 ## Evidencia
 
-`infra/cdk/lib/storage-stack.ts:26-30`, `infra/cdk/lib/api-stack.ts:356`, `INSTALL.md:8`.
+`infra/cdk/lib/storage-stack.ts:26-30`, `infra/cdk/lib/api-stack.ts:413`, `INSTALL.md:8`.

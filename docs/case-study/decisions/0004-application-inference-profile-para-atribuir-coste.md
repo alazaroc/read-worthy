@@ -30,4 +30,4 @@ Si CloudFormation añade el tipo de recurso en eu-south-2 o se cambia de modelo 
 
 ## Evidencia
 
-`infra/cdk/lib/bedrock-profile.ts:19-27`, `infra/cdk/lib/api-stack.ts:218-224`.
+`infra/cdk/lib/bedrock-profile.ts:19-27`, `infra/cdk/lib/api-stack.ts:275-281`.

@@ -30,4 +30,4 @@ Si el volumen exige más de 5 análisis simultáneos o se corrige la idempotenci
 
 ## Evidencia
 
-`infra/cdk/lib/api-stack.ts:89-98`, `infra/cdk/lib/api-stack.ts:335-367`, `backend/src/handlers/analysis-worker.ts:119-130`.
+`infra/cdk/lib/api-stack.ts:89-98`, `infra/cdk/lib/api-stack.ts:392-424`, `backend/src/handlers/analysis-worker.ts:119-130`.
