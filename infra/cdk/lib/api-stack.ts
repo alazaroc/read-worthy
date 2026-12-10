@@ -234,6 +234,8 @@ export class ApiStack extends cdk.Stack {
         });
       publicRoute([M.POST, M.GET, M.DELETE], '/mcp');
       publicRoute([M.GET], '/oauth/authorize');
+      publicRoute([M.POST], '/oauth/register');
+      publicRoute([M.GET], '/oauth/callback');
       publicRoute([M.POST], '/oauth/token');
       for (const doc of ['oauth-protected-resource', 'oauth-authorization-server']) {
         publicRoute([M.GET], `/.well-known/${doc}`);

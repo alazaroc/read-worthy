@@ -442,50 +442,46 @@ Same shape, in `claude_desktop_config.json` (macOS:
 
 Restart Claude Desktop; the ten tools appear under the 🔌 connector menu.
 
-### ChatGPT (and other cloud clients): remote endpoint
+### Remote endpoint (ChatGPT, Claude Code, Kiro): just a URL
 
-ChatGPT cannot start a local process, so the API also serves the same ten tools over
-**Streamable HTTP** at `https://<api-id>.execute-api.<region>.amazonaws.com/mcp`. It is
-one Lambda (`mcp-server/src/remote.ts`, route `RemoteMcpFn`): stateless, no cost at
-rest, and every tool call goes to the same API with **your** token, so the API remains
-the only place that authorizes and scopes data.
+The API also serves the same ten tools over **Streamable HTTP** at
+`https://<api-id>.execute-api.<region>.amazonaws.com/mcp`. It is one Lambda
+(`mcp-server/src/remote.ts`): stateless, no cost at rest, and every tool call goes to the
+same API with **your** token, so the API stays the only place that authorizes and scopes
+data. Nothing is installed or built on your machine, and no id or token is copied.
 
-Sign-in uses OAuth with the Cognito Hosted UI (email/password or Google). Cognito has
-no dynamic client registration, does not advertise PKCE in its metadata and rejects the
-`resource` parameter, so the Lambda also acts as a thin OAuth facade
-(`/.well-known/oauth-*`, `/oauth/authorize`, `/oauth/token`) that fixes only those
-points. It hands back Cognito's ID token as the access token, because that is what the
-API's authorizer accepts. A separate Cognito app client (`McpClient`, public, PKCE,
-30-day refresh token) is used, so it can be revoked without touching the web app.
+A client only needs the URL. It registers itself, opens the Cognito sign-in page (email
+and password, or Google) and stores its own token:
 
-It exists only when Google sign-in is configured (it needs the Hosted UI domain).
+- **ChatGPT** (web, on a plan that allows custom MCP connectors): Settings → Apps →
+  Advanced → enable Developer mode → create a custom MCP server, URL `<api-url>/mcp`,
+  authentication OAuth. Leave the client fields empty.
+- **Claude Code:** `claude mcp add --transport http read-worthy <api-url>/mcp`, then run
+  `/mcp` inside Claude Code and choose to authenticate.
+- **Kiro:** in `~/.kiro/settings/mcp.json` add `"read-worthy": { "url": "<api-url>/mcp" }`
+  and authenticate when Kiro asks. (Kiro Web and cloud sessions do not run the OAuth
+  step; there, use a Power.)
 
-**Connect it** (needs a ChatGPT plan that allows custom MCP connectors; on the web):
+The API URL is the `api-url` SSM parameter (`/read-worthy/prod/api-url`).
 
-1. Get the values:
+Cognito cannot do what these clients expect on its own: it has no dynamic client
+registration, matches redirect URIs exactly, does not advertise PKCE in its metadata and
+rejects the `resource` parameter. The Lambda therefore acts as a thin OAuth facade
+(`/.well-known/oauth-*`, `/oauth/register`, `/oauth/authorize`, `/oauth/callback`,
+`/oauth/token`):
 
-   ```bash
-   aws ssm get-parameter --name /read-worthy/prod/mcp-client-id --query Parameter.Value --output text
-   aws ssm get-parameter --name /read-worthy/prod/api-url --query Parameter.Value --output text
-   ```
+- registration hands every client the same public, PKCE-only Cognito app client
+  (`McpClient`, 30-day refresh token, revocable without touching the web app);
+- Cognito always redirects back to the Lambda's own `/oauth/callback`, which forwards the
+  code to the redirect URI the client registered (HTTPS or loopback only, carried in
+  `state`), so Cognito needs one fixed URI;
+- the code is useless without the client's PKCE verifier, and the token endpoint returns
+  Cognito's ID token as the access token, because that is what the API's authorizer accepts.
 
-2. In ChatGPT: Settings → Apps (or Connectors) → Advanced → enable **Developer mode**,
-   then create a custom MCP server. URL: `<api-url>/mcp`. Authentication: OAuth. In the
-   advanced options use a **predefined client** and enter the `mcp-client-id`.
-3. ChatGPT shows the **redirect URI** it will use. If it differs from
-   `https://chatgpt.com/connector_platform_oauth_redirect` (the default), register it and
-   redeploy. Cognito matches it byte for byte:
+It exists only when Google sign-in is configured, because it needs the Hosted UI domain.
+The local stdio server remains the option for clients that cannot do OAuth.
 
-   ```bash
-   aws ssm put-parameter --name /read-worthy/prod/mcp-redirect-uris --type String --overwrite \
-     --value "<redirect-uri>[,<another>]"
-   make deploy-backend ENV=prod FORCE_DEPLOY=true
-   ```
-
-4. Press connect, sign in, and ask: _"what should I read first to learn MCP?"_. ChatGPT
-   asks you to confirm the tools that write data.
-
-> Every client gets the **same ten tools**: local stdio for Kiro and Claude Desktop, the remote endpoint for ChatGPT.
+> Every client gets the **same ten tools**: local stdio (Kiro, Claude Desktop) or the remote endpoint (ChatGPT, Claude Code, Kiro).
 
 ## MCP vs A2A vs OpenAPI — which standard, and why MCP here
 

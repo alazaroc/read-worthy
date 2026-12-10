@@ -43,15 +43,13 @@ export class AuthStack extends cdk.Stack {
     // Loopback redirect used by `read-worthy-login` (mcp-server/src/oauth-login.ts).
     // Cognito matches redirect URIs exactly, so the port is fixed there too.
     const mcpLoginCallbackUrl = 'http://localhost:53682/callback';
-    // Redirect URIs of remote MCP clients (ChatGPT shows its exact URI when you add the
-    // connector). Comma-separated, matched byte for byte by Cognito.
-    const mcpRedirectUris = (
-      (this.node.tryGetContext('mcpRedirectUris') as string | undefined) ??
-      'https://chatgpt.com/connector_platform_oauth_redirect'
-    )
-      .split(',')
-      .map((u) => u.trim())
-      .filter(Boolean);
+    // Callback of the remote MCP endpoint (`<api-url>/oauth/callback`). Clients register their
+    // own redirect URIs with that endpoint, never with Cognito, so this is the only one. The
+    // API URL is not known to this stack, so deploy.sh passes it from SSM; the placeholder
+    // only keeps a first deploy valid and is replaced on the next one.
+    const mcpCallbackUrl =
+      (this.node.tryGetContext('mcpCallbackUrl') as string | undefined) ??
+      'https://localhost/oauth/callback';
 
     // Pre-signup trigger: auto-confirm new accounts so users enter the app
     // without a mandatory email-verification step (verification becomes a
@@ -186,8 +184,8 @@ export class AuthStack extends cdk.Stack {
         oAuth: {
           flows: { authorizationCodeGrant: true },
           scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-          callbackUrls: mcpRedirectUris,
-          logoutUrls: mcpRedirectUris,
+          callbackUrls: [mcpCallbackUrl],
+          logoutUrls: [mcpCallbackUrl],
         },
         readAttributes: new cognito.ClientAttributes()
           .withStandardAttributes({ email: true, emailVerified: true })

@@ -10,14 +10,19 @@
  *   POST|GET|DELETE /mcp                          MCP over Streamable HTTP (POST only)
  *   GET /.well-known/oauth-protected-resource[/mcp]   RFC 9728 metadata
  *   GET /.well-known/oauth-authorization-server[/mcp] RFC 8414 metadata (this Lambda is the facade)
+ *   POST /oauth/register                          dynamic client registration (RFC 7591)
  *   GET /oauth/authorize                          redirect to the Cognito Hosted UI
+ *   GET /oauth/callback                           Cognito returns here, then back to the client
  *   POST /oauth/token                             Cognito token endpoint, adapted for MCP clients
  *
- * Why a facade: Cognito has no dynamic client registration, does not advertise
- * PKCE support in its metadata and rejects the `resource` parameter that MCP
- * clients send. The facade fixes only those points and forwards everything else.
- * It returns Cognito's ID token as the access token, because that is the token
- * the API's authorizer accepts.
+ * Why a facade: Cognito has no dynamic client registration, matches redirect URIs
+ * exactly, does not advertise PKCE support in its metadata and rejects the
+ * `resource` parameter that MCP clients send. So a client only needs this URL:
+ * registration returns the one public Cognito client, the redirect to Cognito always
+ * uses this Lambda's own callback (the client's redirect URI travels in `state`),
+ * and `resource` is dropped. PKCE is untouched: the code is useless without the
+ * client's verifier. The facade returns Cognito's ID token as the access token,
+ * because that is the token the API's authorizer accepts.
  *
  * Env: MCP_CLIENT_ID (Cognito app client for MCP clients), HOSTED_UI_DOMAIN.
  */
@@ -98,6 +103,7 @@ function authorizationServerMetadata(origin: string): RemoteResult {
     issuer: origin,
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/oauth/token`,
+    registration_endpoint: `${origin}/oauth/register`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
@@ -106,8 +112,69 @@ function authorizationServerMetadata(origin: string): RemoteResult {
   });
 }
 
-/** Redirect to the Hosted UI, dropping `resource` (Cognito rejects it) and defaulting the scope. */
-function authorize(event: RemoteEvent, deps: RemoteDeps): RemoteResult {
+/** Where Cognito sends the browser back: always this Lambda, so Cognito needs one fixed URI. */
+const callbackUri = (origin: string): string => `${origin}/oauth/callback`;
+
+/** Loopback (any port) or HTTPS: the only redirect URIs a client may register or use. */
+function isAllowedRedirect(uri: unknown): uri is string {
+  if (typeof uri !== 'string') return false;
+  try {
+    const url = new URL(uri);
+    const loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+    return url.protocol === 'https:' || (url.protocol === 'http:' && loopback);
+  } catch {
+    return false;
+  }
+}
+
+/** Dynamic client registration: every client shares the one public (PKCE) Cognito client. */
+function register(event: RemoteEvent, deps: RemoteDeps): RemoteResult {
+  let metadata: Record<string, unknown> = {};
+  try {
+    metadata = JSON.parse(bodyText(event) || '{}') as Record<string, unknown>;
+  } catch {
+    return json(400, { error: 'invalid_client_metadata' });
+  }
+  const redirectUris = metadata.redirect_uris;
+  if (
+    !Array.isArray(redirectUris) ||
+    redirectUris.length === 0 ||
+    !redirectUris.every(isAllowedRedirect)
+  ) {
+    return json(400, {
+      error: 'invalid_redirect_uri',
+      error_description: 'redirect_uris must be HTTPS or loopback URLs.',
+    });
+  }
+  return json(201, {
+    client_id: deps.mcpClientId,
+    client_id_issued_at: Math.floor(Date.now() / 1000),
+    client_name: typeof metadata.client_name === 'string' ? metadata.client_name : 'MCP client',
+    redirect_uris: redirectUris,
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    token_endpoint_auth_method: 'none',
+  });
+}
+
+const encodeState = (redirectUri: string, state: string | null): string =>
+  Buffer.from(JSON.stringify({ r: redirectUri, s: state })).toString('base64url');
+
+function decodeState(raw: string | null): { r: string; s: string | null } | undefined {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw ?? '', 'base64url').toString('utf8')) as {
+      r?: unknown;
+      s?: unknown;
+    };
+    if (!isAllowedRedirect(parsed.r)) return undefined;
+    return { r: parsed.r, s: typeof parsed.s === 'string' ? parsed.s : null };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Redirect to the Hosted UI, dropping `resource`, defaulting the scope and routing the return through us. */
+function authorize(event: RemoteEvent, deps: RemoteDeps, origin: string): RemoteResult {
   const params = new URLSearchParams(
     Object.entries(event.queryStringParameters ?? {}).filter(
       (entry): entry is [string, string] => entry[1] !== undefined
@@ -116,8 +183,14 @@ function authorize(event: RemoteEvent, deps: RemoteDeps): RemoteResult {
   if (params.get('client_id') !== deps.mcpClientId) {
     return json(400, { error: 'invalid_client' });
   }
+  const clientRedirect = params.get('redirect_uri');
+  if (!isAllowedRedirect(clientRedirect)) {
+    return json(400, { error: 'invalid_request', error_description: 'Invalid redirect_uri.' });
+  }
   params.delete('resource');
   if (!params.get('scope')) params.set('scope', SCOPES.join(' '));
+  params.set('state', encodeState(clientRedirect, params.get('state')));
+  params.set('redirect_uri', callbackUri(origin));
   return {
     statusCode: 302,
     headers: { Location: `https://${deps.hostedUiDomain}/oauth2/authorize?${params.toString()}` },
@@ -125,13 +198,30 @@ function authorize(event: RemoteEvent, deps: RemoteDeps): RemoteResult {
   };
 }
 
+/** Cognito sent the browser here: pass the code (or error) on to the client's own redirect URI. */
+function callback(event: RemoteEvent): RemoteResult {
+  const query = event.queryStringParameters ?? {};
+  const target = decodeState(query.state ?? null);
+  if (!target) return json(400, { error: 'invalid_request', error_description: 'Invalid state.' });
+
+  const back = new URL(target.r);
+  for (const key of ['code', 'error', 'error_description']) {
+    const value = query[key];
+    if (value !== undefined) back.searchParams.set(key, value);
+  }
+  if (target.s !== null) back.searchParams.set('state', target.s);
+  return { statusCode: 302, headers: { Location: back.toString() }, body: '' };
+}
+
 /** Forward the token request to Cognito and hand the ID token back as the access token. */
-async function token(event: RemoteEvent, deps: RemoteDeps): Promise<RemoteResult> {
+async function token(event: RemoteEvent, deps: RemoteDeps, origin: string): Promise<RemoteResult> {
   const params = new URLSearchParams(bodyText(event));
   if (params.get('client_id') !== deps.mcpClientId) {
     return json(400, { error: 'invalid_client' });
   }
   params.delete('resource');
+  // Cognito must see the same redirect_uri it was given at /authorize.
+  if (params.has('redirect_uri')) params.set('redirect_uri', callbackUri(origin));
 
   const upstream = await (deps.fetchImpl ?? fetch)(`https://${deps.hostedUiDomain}/oauth2/token`, {
     method: 'POST',
@@ -214,8 +304,14 @@ export function createHandler(deps: RemoteDeps = {}) {
       if (method === 'GET' && path.startsWith('/.well-known/oauth-authorization-server')) {
         return authorizationServerMetadata(origin);
       }
-      if (method === 'GET' && path === '/oauth/authorize') return authorize(event, resolved);
-      if (method === 'POST' && path === '/oauth/token') return await token(event, resolved);
+      if (method === 'POST' && path === '/oauth/register') return register(event, resolved);
+      if (method === 'GET' && path === '/oauth/authorize') {
+        return authorize(event, resolved, origin);
+      }
+      if (method === 'GET' && path === '/oauth/callback') return callback(event);
+      if (method === 'POST' && path === '/oauth/token') {
+        return await token(event, resolved, origin);
+      }
 
       if (path === '/mcp') {
         const auth = header(event, 'authorization') ?? '';

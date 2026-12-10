@@ -117,21 +117,59 @@ test('non-POST requests to /mcp are refused (stateless server)', async () => {
   assert.equal(res.statusCode, 405);
 });
 
-test('authorize redirects to the Hosted UI without `resource` and with a scope', async () => {
+test('registration hands every client the one public Cognito client', async () => {
   const { handler } = setup();
   const res = await handler(
     event({
-      path: '/oauth/authorize',
-      queryStringParameters: {
-        client_id: 'mcp-client',
-        response_type: 'code',
-        redirect_uri: 'https://chatgpt.com/cb',
-        resource: `https://${DOMAIN}/mcp`,
-        code_challenge: 'x',
-        code_challenge_method: 'S256',
-        state: 's',
-      },
+      httpMethod: 'POST',
+      path: '/oauth/register',
+      body: JSON.stringify({
+        client_name: 'ChatGPT',
+        redirect_uris: ['https://chatgpt.com/connector/oauth/abc', 'http://localhost:6274/cb'],
+      }),
     })
+  );
+  assert.equal(res.statusCode, 201);
+  const body = JSON.parse(res.body);
+  assert.equal(body.client_id, 'mcp-client');
+  assert.equal(body.client_secret, undefined);
+  assert.equal(body.token_endpoint_auth_method, 'none');
+});
+
+test('authorization server metadata advertises the registration endpoint', async () => {
+  const { handler } = setup();
+  const res = await handler(event({ path: '/.well-known/oauth-authorization-server' }));
+  assert.equal(JSON.parse(res.body).registration_endpoint, `https://${DOMAIN}/oauth/register`);
+});
+
+test('registration rejects redirect URIs that are neither HTTPS nor loopback', async () => {
+  const { handler } = setup();
+  for (const uri of ['http://evil.example.com/cb', 'javascript:alert(1)', 'not a url']) {
+    const res = await handler(
+      event({
+        httpMethod: 'POST',
+        path: '/oauth/register',
+        body: JSON.stringify({ redirect_uris: [uri] }),
+      })
+    );
+    assert.equal(res.statusCode, 400, uri);
+  }
+});
+
+const AUTHORIZE_QUERY = {
+  client_id: 'mcp-client',
+  response_type: 'code',
+  redirect_uri: 'https://chatgpt.com/connector/oauth/abc',
+  resource: `https://${DOMAIN}/mcp`,
+  code_challenge: 'x',
+  code_challenge_method: 'S256',
+  state: 'client-state',
+};
+
+test('authorize goes to the Hosted UI through our own callback, without `resource`', async () => {
+  const { handler } = setup();
+  const res = await handler(
+    event({ path: '/oauth/authorize', queryStringParameters: AUTHORIZE_QUERY })
   );
   assert.equal(res.statusCode, 302);
   const target = new URL(res.headers.Location);
@@ -139,14 +177,53 @@ test('authorize redirects to the Hosted UI without `resource` and with a scope',
   assert.equal(target.searchParams.has('resource'), false);
   assert.equal(target.searchParams.get('scope'), 'openid email profile');
   assert.equal(target.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(target.searchParams.get('redirect_uri'), `https://${DOMAIN}/oauth/callback`);
 });
 
-test('authorize refuses any client other than the MCP client', async () => {
+test('callback returns the code and the client state to the registered redirect', async () => {
   const { handler } = setup();
+  const authorize = await handler(
+    event({ path: '/oauth/authorize', queryStringParameters: AUTHORIZE_QUERY })
+  );
+  const wrapped = new URL(authorize.headers.Location).searchParams.get('state')!;
+
   const res = await handler(
-    event({ path: '/oauth/authorize', queryStringParameters: { client_id: 'web-client' } })
+    event({ path: '/oauth/callback', queryStringParameters: { code: 'c1', state: wrapped } })
+  );
+  assert.equal(res.statusCode, 302);
+  const back = new URL(res.headers.Location);
+  assert.equal(back.origin + back.pathname, 'https://chatgpt.com/connector/oauth/abc');
+  assert.equal(back.searchParams.get('code'), 'c1');
+  assert.equal(back.searchParams.get('state'), 'client-state');
+});
+
+test('callback refuses a forged state that points at an unsafe redirect', async () => {
+  const { handler } = setup();
+  const forged = Buffer.from(JSON.stringify({ r: 'http://evil.example.com/', s: 'x' })).toString(
+    'base64url'
+  );
+  const res = await handler(
+    event({ path: '/oauth/callback', queryStringParameters: { code: 'c1', state: forged } })
   );
   assert.equal(res.statusCode, 400);
+});
+
+test('authorize refuses another client or an unsafe redirect_uri', async () => {
+  const { handler } = setup();
+  const otherClient = await handler(
+    event({
+      path: '/oauth/authorize',
+      queryStringParameters: { ...AUTHORIZE_QUERY, client_id: 'web-client' },
+    })
+  );
+  assert.equal(otherClient.statusCode, 400);
+  const badRedirect = await handler(
+    event({
+      path: '/oauth/authorize',
+      queryStringParameters: { ...AUTHORIZE_QUERY, redirect_uri: 'http://evil.example.com/' },
+    })
+  );
+  assert.equal(badRedirect.statusCode, 400);
 });
 
 test('token forwards to Cognito without `resource` and returns the ID token as access token', async () => {
@@ -166,7 +243,7 @@ test('token forwards to Cognito without `resource` and returns the ID token as a
     event({
       httpMethod: 'POST',
       path: '/oauth/token',
-      body: 'grant_type=authorization_code&client_id=mcp-client&code=abc&code_verifier=v&resource=https%3A%2F%2Fx',
+      body: 'grant_type=authorization_code&client_id=mcp-client&code=abc&code_verifier=v&redirect_uri=https%3A%2F%2Fchatgpt.com%2Fcb&resource=https%3A%2F%2Fx',
     })
   );
   assert.equal(res.statusCode, 200);
@@ -174,6 +251,7 @@ test('token forwards to Cognito without `resource` and returns the ID token as a
   const sent = calls[0].init?.body as URLSearchParams;
   assert.equal(sent.has('resource'), false);
   assert.equal(sent.get('code_verifier'), 'v');
+  assert.equal(sent.get('redirect_uri'), `https://${DOMAIN}/oauth/callback`);
   const body = JSON.parse(res.body);
   assert.equal(body.access_token, 'id.jwt.value');
   assert.equal(body.refresh_token, 'refresh-1');

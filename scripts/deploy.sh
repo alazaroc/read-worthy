@@ -99,13 +99,12 @@ if [ -n "$GOOGLE_ID" ] && [ -n "$GOOGLE_SECRET" ]; then
   # as "RedirectUri is not registered". Override via env.
   AUTH_CALLBACK_URLS="${AUTH_CALLBACK_URLS:-https://${DOMAIN_NAME}/,http://localhost:5173/}"
   GOOGLE_CTX="$GOOGLE_CTX -c authCallbackUrls=$AUTH_CALLBACK_URLS"
-  # Redirect URIs of remote MCP clients (ChatGPT shows its exact URI when you add the
-  # connector). Optional: from env or SSM /${PROJECT}/${ENV}/mcp-redirect-uris; without it the
-  # auth stack uses ChatGPT's stable default.
-  MCP_REDIRECT_URIS="${MCP_REDIRECT_URIS:-$(awscli ssm get-parameter --name "/${PROJECT}/${ENV}/mcp-redirect-uris" \
-    --query Parameter.Value --output text 2>/dev/null || echo "")}"
-  if [ -n "$MCP_REDIRECT_URIS" ]; then
-    GOOGLE_CTX="$GOOGLE_CTX -c mcpRedirectUris=$MCP_REDIRECT_URIS"
+  # Callback of the remote MCP endpoint, on the API URL (stable across deploys, published
+  # to SSM by the api stack). Empty on a very first deploy; the next deploy fills it in.
+  MCP_API_URL=$(awscli ssm get-parameter --name "/${PROJECT}/${ENV}/api-url" \
+    --query Parameter.Value --output text 2>/dev/null || echo "")
+  if [ -n "$MCP_API_URL" ]; then
+    GOOGLE_CTX="$GOOGLE_CTX -c mcpCallbackUrl=${MCP_API_URL%/}/oauth/callback"
   fi
 else
   echo "→ Google SSO: disabled (no credentials in SSM/env) — email+password only"
