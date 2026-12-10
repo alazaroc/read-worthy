@@ -193,7 +193,9 @@ only if you want it.
 
 When enabled, the deploy publishes the Hosted UI domain to SSM, the frontend
 build picks it up as `VITE_COGNITO_DOMAIN`, and a **"Continue with Google"**
-button appears on the Login and Sign-up screens.
+button appears on the Login and Sign-up screens. The same Hosted UI serves the MCP
+login (`make mcp-login`): the auth stack also registers the callback
+`http://localhost:53682/callback` on the app client.
 
 **To disable it (or keep it off):** delete the two SSM params (or never create
 them) and deploy. No Google identity provider, no Hosted UI domain, and the

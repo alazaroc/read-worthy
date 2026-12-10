@@ -45,6 +45,7 @@ make deploy-frontend ENV=prod   # build + S3 sync + invalidación
 make create-admin EMAIL=you@email.com PASSWORD='Temp.123!' ENV=prod
 make create-user  EMAIL=x@email.com PASSWORD='Temp.123!' ROLE=USER ENV=prod
 make set-password EMAIL=x@email.com PASSWORD='New.Secure123!' ENV=prod
+make mcp-login ENV=prod                  # login por navegador del servidor MCP (guarda token en ~/.config/read-worthy)
 make logs-lambdas ENV=prod TYPE=errors   # MINS=30 por defecto
 ```
 

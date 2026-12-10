@@ -358,7 +358,9 @@ Read Worthy", "what should I read?", "why is this one a SKIP?", "what should I r
 A no-network test suite (`mcp-server/test/server.test.ts`, run with `node --test`)
 asserts the ten tool names and input schemas, validates each schema's
 accept/reject behavior, and exercises every handler against a stubbed `fetch`.
-`mcp-server/test/credentials.test.ts` covers the saved credentials file:
+`mcp-server/test/credentials.test.ts` covers the saved credentials file and
+`mcp-server/test/oauth-login.test.ts` covers the browser sign-in helpers (PKCE, authorize
+URL, code exchange and the localhost listener):
 
 ```bash
 npm test -w mcp-server
@@ -397,9 +399,24 @@ After `read-worthy-login` has saved your credentials, add it to `.kiro/settings/
 
 Do not put a token in a project-level `mcp.json`: that file is versioned.
 
+The server needs **Node 26 or newer**. If the `node` that Kiro finds on its PATH is
+older, put the absolute path to Node 26 in `command` (for example
+`~/.nvm/versions/node/v26.15.0/bin/node`).
+
+Tools run with confirmation by default. To skip the prompt for read-only tools, list them
+in `autoApprove`; keep `submit_urls` and `organize_document` confirmed, because they
+change your data.
+
 Then just talk to Kiro: _"add these 5 links to my Read Worthy"_, _"what
 should I read?"_, _"why is this one a SKIP?"_. Kiro picks the tool from its
 description and shows you the result.
+
+**How a message reaches the server.** There is no keyword matching. At the start of the
+chat the client launches the server, asks for its tool list and gives the model every
+name, description and input schema next to your message. The model picks the tool (for
+example `get_contextual_recommendations` for _"what should I read first to learn MCP?"_),
+the client runs it over stdio, and the server calls the API with your saved token. Tool
+descriptions are therefore the only thing the model knows about each tool.
 
 ### Claude Desktop
 
@@ -426,16 +443,13 @@ Restart Claude Desktop; the ten tools appear under the 🔌 connector menu.
 
 ### ChatGPT
 
-ChatGPT supports MCP connectors (Developer mode / "Connectors" — availability
-depends on your plan). Because the server is **local stdio**, point ChatGPT at it
-the way its connector UI expects (a local MCP command, or via a bridge such as
-`npx mcp-remote` if you expose it over HTTP). The tools, inputs and outputs are
-identical to the Kiro case above — that is the whole point of MCP: **one server,
-every client, no rewrite**. For the challenge demo, prefer Kiro (the evaluated
-product); mention ChatGPT only as "works with any MCP client".
+Not supported today. ChatGPT connects to **remote** MCP servers over HTTP with OAuth,
+and this server is local stdio, so ChatGPT cannot start it. Making it work needs a
+remote MCP endpoint (a Lambda with Streamable HTTP and OAuth against Cognito, which
+does not support dynamic client registration, so it needs a workaround). That is not
+built. Kiro and Claude Desktop work as described above.
 
-> Any client gets the **same ten tools**. The server is the integration; the
-> client is interchangeable.
+> Any client that can launch a local stdio server gets the **same ten tools**.
 
 ## MCP vs A2A vs OpenAPI — which standard, and why MCP here
 

@@ -24,7 +24,7 @@ token, email, or password. Required:
   `api-url` parameter).
 - Authentication, ONE of:
   - `READ_WORTHY_REFRESH_TOKEN` + `READ_WORTHY_COGNITO_CLIENT_ID` (recommended) — a Cognito
-    refresh token minted once with `read-worthy-login`. No password is stored and the
+    refresh token minted once with `read-worthy-login` (it opens the browser; use `--password` where there is none). No password is stored and the
     server renews its id tokens automatically for 365 days.
   - `READ_WORTHY_EMAIL` + `READ_WORTHY_PASSWORD` + `READ_WORTHY_COGNITO_CLIENT_ID` — the server performs
     a Cognito `USER_PASSWORD_AUTH` exchange at startup.
