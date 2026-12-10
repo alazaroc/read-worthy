@@ -4,7 +4,10 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'fs';
 
-const { version } = JSON.parse(readFileSync('./package.json', 'utf-8')) as { version: string };
+// The app shows the release version, which `make release` bumps in the root package.json.
+const { version } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf-8')
+) as { version: string };
 
 export default defineConfig({
   define: {
