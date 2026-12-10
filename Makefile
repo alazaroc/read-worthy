@@ -27,7 +27,7 @@ LAMBDAS := profile imports documents analysis-worker users
 .PHONY: help install dev dev-env build build-shared \
         test lint lint-fix fix typecheck format quality-check validate \
         deploy deploy-backend deploy-frontend \
-        create-user create-admin set-password logs-lambdas aws-credentials clean \
+        mcp-login create-user create-admin set-password logs-lambdas aws-credentials clean \
         extension-package release
 
 # release (empty BUMP → interactive; BUMP=patch|minor|major → non-interactive)
@@ -57,6 +57,10 @@ dev:
 ## dev-env: fill frontend/.env with endpoints from SSM (needs credentials; run once after deploying)
 dev-env:
 	ENV=$(ENV) ./scripts/dev-frontend.sh
+
+## mcp-login: sign the MCP server in via the browser (saves a token in ~/.config/read-worthy)
+mcp-login:
+	ENV=$(ENV) ./scripts/mcp-login.sh
 
 ## build: build shared + backend + frontend
 build:

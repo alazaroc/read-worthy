@@ -6,7 +6,7 @@
  * integration should connect:
  *
  *   1. refresh-token (RECOMMENDED):  READ_WORTHY_REFRESH_TOKEN (+ READ_WORTHY_COGNITO_CLIENT_ID)
- *      A long-lived Cognito refresh token (NOT your password; revocable, 30-day
+ *      A long-lived Cognito refresh token (NOT your password; revocable, 365-day
  *      lifetime) that the server exchanges for a fresh id token and silently
  *      renews. Mint it once with `read-worthy-login` (see src/login.ts) — your password
  *      is typed once and never stored. This is how OAuth-style MCP servers work.

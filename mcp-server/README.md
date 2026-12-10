@@ -25,7 +25,7 @@ maps to one endpoint.
 | `get_reading_plan`               | Fetch a saved plan with progress and a stale flag               | `GET /plans/{id}`                        |
 | `export_markdown`                | Export links as Markdown notes for Obsidian or Basic Memory     | `GET /export/markdown`                   |
 
-Google accounts (no app password): `node mcp-server/dist/login.js --from-browser`.
+Sign-in works for email/password and Google accounts: `make mcp-login` opens your browser once.
 
 ## Quick start
 
@@ -35,10 +35,8 @@ npm install
 npm run build -w mcp-server
 npm test  -w mcp-server      # no-network tests
 
-# one-time sign-in: saves a refresh token to ~/.config/read-worthy/mcp-credentials.json
-READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
-READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
-node mcp-server/dist/login.js
+# one-time sign-in: opens your browser, saves a refresh token to ~/.config/read-worthy/mcp-credentials.json
+make mcp-login ENV=prod
 ```
 
 Then point your MCP client at `node /absolute/path/to/mcp-server/dist/index.js`
@@ -50,8 +48,8 @@ with no env. It prints `read-worthy MCP server ready on stdio` to **stderr**
 Provide `READ_WORTHY_API_URL` **plus** one auth strategy. In order of preference:
 
 - **Refresh token** (recommended — **no password on disk**): run `read-worthy-login`
-  once; it signs you in interactively (password read without echo, never
-  stored) and saves a Cognito **refresh token**, the client id and the API URL to
+  once; it opens your browser on the Cognito sign-in page (email/password or Google;
+  your password never reaches this tool) and saves a Cognito **refresh token**, the client id, the API URL and the Hosted UI domain to
   `~/.config/read-worthy/mcp-credentials.json` (mode `0600`; override with
   `READ_WORTHY_CREDENTIALS_FILE`). Env variables override the file. The server exchanges it for fresh id tokens and
   renews them automatically. The refresh token lasts 365 days and is revocable
@@ -59,10 +57,9 @@ Provide `READ_WORTHY_API_URL` **plus** one auth strategy. In order of preference
   servers (GitHub, Slack, Google) work.
 
   ```bash
-  npm run build -w mcp-server
-  READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
-  READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
-  node mcp-server/dist/login.js      # saves the credentials file
+  make mcp-login ENV=prod            # first time: reads the values from SSM
+  node mcp-server/dist/login.js      # later, to renew: no arguments needed
+  node mcp-server/dist/login.js --password   # no browser (e.g. over SSH)
   ```
 
 - **Email + password** (`READ_WORTHY_EMAIL` + `READ_WORTHY_PASSWORD` + `READ_WORTHY_COGNITO_CLIENT_ID`):

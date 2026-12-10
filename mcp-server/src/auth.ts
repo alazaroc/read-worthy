@@ -109,7 +109,7 @@ async function refresh(auth: {
     const detail = err instanceof Error ? err.message : String(err);
     throw new ConfigError(
       `Cognito REFRESH_TOKEN_AUTH failed: ${detail}. The refresh token is likely expired ` +
-        '(30-day lifetime) or revoked. Run `read-worthy-login` again to mint a new one.'
+        '(365-day lifetime) or revoked. Run `read-worthy-login` again to mint a new one.'
     );
   }
 

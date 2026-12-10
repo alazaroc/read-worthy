@@ -12,7 +12,7 @@ classification locally; every tool call maps to one API endpoint.
 
 ## Connect it step by step
 
-Four steps, done once. No password or token ends up in any config file.
+Three steps, done once. No password or token ends up in any config file.
 
 **1. Build the server** (from the repo root):
 
@@ -21,43 +21,15 @@ npm install
 npm run build -w mcp-server
 ```
 
-**2. Get the API URL and the Cognito client id** of your deployment (replace
-`prod` with your environment). On the hosted app they are
-`https://83foyzvs5m.execute-api.eu-south-2.amazonaws.com` and
-`5ia396anof692a21ruc65n1bbi`.
-
-```bash
-aws ssm get-parameter --name /read-worthy/prod/api-url --query Parameter.Value --output text
-aws ssm get-parameter --name /read-worthy/prod/user-pool-client-id --query Parameter.Value --output text
-```
-
-**3. Sign in once with `read-worthy-login`.** It saves a refresh token (not your
+**2. Sign in once** with `make mcp-login ENV=prod`. It reads the API URL, client
+id and Hosted UI domain from SSM, opens your browser on the Cognito sign-in page
+(email/password or Google) and, when you finish, saves a refresh token (not your
 password) to `~/.config/read-worthy/mcp-credentials.json`, readable only by you.
+The redirect goes to `http://localhost:53682/callback`, which the auth stack
+registers on the app client. To renew later, run `node mcp-server/dist/login.js`
+with no arguments. Without a browser (SSH), use `--password`.
 
-- **Email + password account:**
-
-  ```bash
-  READ_WORTHY_COGNITO_CLIENT_ID=<client-id> READ_WORTHY_API_URL=<api-url> node mcp-server/dist/login.js
-  ```
-
-- **Google account** (no app password):
-
-  ```bash
-  READ_WORTHY_COGNITO_CLIENT_ID=<client-id> READ_WORTHY_API_URL=<api-url> node mcp-server/dist/login.js --from-browser
-  ```
-
-  Then open the app signed in, open the developer console (Cmd+Option+J on
-  macOS, Ctrl+Shift+J on Windows/Linux) and run:
-
-  ```js
-  copy(Object.entries(localStorage).find(([k]) => k.endsWith('.refreshToken'))[1]);
-  ```
-
-  The console prints `undefined`: that is normal, the token is now in your
-  clipboard. Paste it in the terminal (it is not shown) and press Enter. The
-  script checks it with Cognito before saving it.
-
-**4. Add the server to your MCP client** with no env:
+**3. Add the server to your MCP client** with no env:
 
 ```json
 {
@@ -75,7 +47,7 @@ Servers page. Open a new chat so the tools load, then ask things like _"what
 should I read this week?"_, _"show me my SKIP documents older than a month"_ or
 _"archive the ones I confirm and label the rest AWS"_.
 
-The token lasts 365 days. When the server reports it expired, repeat step 3. To
+The token lasts 365 days. When the server reports it expired, repeat step 2. To
 revoke local access, delete the credentials file.
 
 ## Configuration (environment only)
@@ -100,46 +72,25 @@ permissions). Any variable you do set overrides the value in the file.
 Pick ONE auth strategy, in order of preference:
 **refresh token** (no password on disk) → **email/password** → **id token**.
 
-### No password in your config — `read-worthy-login`
+### No password in your config: `read-worthy-login`
 
-A serious MCP integration never stores your password. Run `read-worthy-login` **once**:
-it signs you in interactively (the password is read without echo and never
-written anywhere) and saves a Cognito **refresh token**, the client id and the
-API URL to `~/.config/read-worthy/mcp-credentials.json` (mode `0600`). Your MCP
-client config then needs only the command, with no env and no token in it. If
-you run it without `READ_WORTHY_API_URL`, nothing is saved and the token is printed for
-you to put in `READ_WORTHY_REFRESH_TOKEN`.
-
-Read the two values from SSM (replace `prod` with your environment):
+A serious MCP integration never stores your password. `make mcp-login` (or
+`read-worthy-login`) opens your browser on the Cognito Hosted UI, where you sign in
+with email/password or Google, and saves a Cognito **refresh token**, the client id,
+the API URL and the Hosted UI domain to `~/.config/read-worthy/mcp-credentials.json`
+(mode `0600`). Your MCP client config then needs no env and no token. Under the hood
+it is OAuth authorization code with PKCE and a one-shot listener on
+`http://localhost:53682/callback`.
 
 ```bash
-aws ssm get-parameter --name /read-worthy/prod/api-url --query Parameter.Value --output text
-aws ssm get-parameter --name /read-worthy/prod/user-pool-client-id --query Parameter.Value --output text
-```
-
-```bash
-npm run build -w mcp-server
-READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
-READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
-node mcp-server/dist/login.js
+make mcp-login ENV=prod                     # first time: values come from SSM
+node mcp-server/dist/login.js               # renew later, no arguments
+node mcp-server/dist/login.js --password    # no browser (e.g. over SSH): email + password in the terminal
 ```
 
 A refresh token lasts 365 days, is **revocable from Cognito**, and is **not your
-password** — exactly the OAuth-style flow GitHub/Slack/Google MCP servers use.
-After 365 days the server fails with a clear error: run `read-worthy-login` again.
-
-### Google accounts — `read-worthy-login --from-browser`
-
-An account created with "Continue with Google" has no app password. Run
-`read-worthy-login --from-browser` instead: it asks you to open the app signed in, run
-this line in the browser's developer console (it copies your session's refresh
-token to the clipboard), and paste it (input is hidden):
-
-```js
-copy(Object.entries(localStorage).find(([k]) => k.endsWith('.refreshToken'))[1]);
-```
-
-It checks the token with Cognito before saving it to the same credentials file.
+password**. After 365 days the server fails with a clear error: run the login again.
+The Hosted UI exists only when Google sign-in is configured in the auth stack.
 
 ### Token lifetime & automatic renewal
 

@@ -40,6 +40,9 @@ export class AuthStack extends cdk.Stack {
       .map((u) => u.trim())
       .filter(Boolean);
     const googleEnabled = Boolean(googleClientId && googleClientSecret);
+    // Loopback redirect used by `read-worthy-login` (mcp-server/src/oauth-login.ts).
+    // Cognito matches redirect URIs exactly, so the port is fixed there too.
+    const mcpLoginCallbackUrl = 'http://localhost:53682/callback';
 
     // Pre-signup trigger: auto-confirm new accounts so users enter the app
     // without a mandatory email-verification step (verification becomes a
@@ -144,7 +147,7 @@ export class AuthStack extends cdk.Stack {
                 cognito.OAuthScope.EMAIL,
                 cognito.OAuthScope.PROFILE,
               ],
-              callbackUrls,
+              callbackUrls: [...callbackUrls, mcpLoginCallbackUrl],
               logoutUrls: callbackUrls,
             },
           }

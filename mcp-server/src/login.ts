@@ -1,31 +1,33 @@
 #!/usr/bin/env node
 /**
- * `read-worthy-login` — one-time interactive sign-in that mints a Cognito REFRESH token
- * for the MCP server, so you never put your password in the MCP config.
+ * `read-worthy-login` — one-time sign-in that saves a Cognito REFRESH token for the
+ * MCP server, so no password or token ever goes in the MCP config.
  *
- * It asks for your email and password ONCE (the password is read without echo),
- * performs a single Cognito `USER_PASSWORD_AUTH` exchange, and prints the
- * refresh token. When READ_WORTHY_API_URL is set it also SAVES the refresh token, client
- * id and API URL to a local credentials file (mode 0600, see credentials.ts), so
- * the MCP client config needs no env at all. The password is never stored and
- * never leaves this process.
+ * Default: opens your browser on the Cognito Hosted UI (email/password or Google),
+ * receives the result on a localhost callback (OAuth code + PKCE) and saves the
+ * refresh token, client id, API URL and Hosted UI domain to a local credentials
+ * file (mode 0600, see credentials.ts). After the first run, repeating it needs
+ * no arguments: the values are read back from that file.
  *
- * Usage:
- *   READ_WORTHY_COGNITO_CLIENT_ID=<app-client-id> \
- *   READ_WORTHY_API_URL=https://<api-id>.execute-api.<region>.amazonaws.com \
- *   node mcp-server/dist/login.js [--from-browser]
+ *   read-worthy-login             # browser sign-in
+ *   read-worthy-login --password  # email + password in the terminal (no browser, e.g. over SSH)
  *
- * --from-browser: for Google sign-in (no app password). Instead of a password
- * it asks you to paste the refresh token of your signed-in browser session (a
- * one-line console snippet copies it) and verifies it with Cognito.
- *
- * Optional env: READ_WORTHY_COGNITO_REGION (default eu-south-2), READ_WORTHY_EMAIL (skips the
- * email prompt).
+ * First run needs READ_WORTHY_API_URL, READ_WORTHY_COGNITO_CLIENT_ID and
+ * READ_WORTHY_COGNITO_DOMAIN (`make mcp-login` reads them from SSM). Optional:
+ * READ_WORTHY_COGNITO_REGION (default eu-south-2), READ_WORTHY_EMAIL (--password only).
  */
 
 import { createInterface } from 'node:readline';
 import { stdin, stdout, stderr, env, exit } from 'node:process';
-import { writeSavedCredentials } from './credentials.js';
+import { readSavedCredentials, writeSavedCredentials } from './credentials.js';
+import {
+  buildAuthorizeUrl,
+  createPkce,
+  exchangeCode,
+  openBrowser,
+  waitForAuthorizationCode,
+} from './oauth-login.js';
+import { randomBytes } from 'node:crypto';
 import {
   CognitoIdentityProviderClient,
   InitiateAuthCommand,
@@ -103,7 +105,7 @@ async function tokenFromPassword(
   } catch (err) {
     fail(
       `Cognito sign-in failed: ${err instanceof Error ? err.message : String(err)}. ` +
-        'If you sign in with Google, run `read-worthy-login --from-browser` instead.'
+        'If you sign in with Google, run `read-worthy-login` without --password.'
     );
   }
 
@@ -118,101 +120,55 @@ async function tokenFromPassword(
   return refreshToken;
 }
 
-// One line for the browser console on the app's page: copies the refresh token
-// of the current web session to the clipboard (Chrome/Edge/Brave `copy()`).
-const BROWSER_SNIPPET =
-  "copy(Object.entries(localStorage).find(([k]) => k.endsWith('.refreshToken'))[1])";
+/** Browser sign-in (OAuth code + PKCE on the Cognito Hosted UI) → refresh token. */
+async function tokenFromBrowser(domain: string, clientId: string): Promise<string> {
+  const { verifier, challenge } = createPkce();
+  const state = randomBytes(16).toString('base64url');
+  const url = buildAuthorizeUrl({ domain, clientId, state, challenge });
 
-/**
- * Google (or any) web sign-in → reuse the refresh token of the app's browser
- * session. Works for accounts with no app password. Verified with Cognito
- * (REFRESH_TOKEN_AUTH) before it is saved, so a bad paste fails here.
- */
-async function tokenFromBrowser(
-  client: CognitoIdentityProviderClient,
-  clientId: string
-): Promise<string> {
-  stderr.write(
-    '\n1. Open the app signed in (e.g. https://read.playingaws.com/app).\n' +
-      '2. Open the developer tools console (Cmd+Option+J / Ctrl+Shift+J) and run:\n\n' +
-      `   ${BROWSER_SNIPPET}\n\n` +
-      '   The console prints "undefined": that is normal, the token is now in your clipboard.\n' +
-      '3. Paste it here (it is not shown) and press Enter.\n\n'
-  );
-  const refreshToken = (await askHidden('Refresh token (hidden): ')).replace(/^"|"$/g, '');
-  if (!refreshToken) fail('A refresh token is required.');
-
-  try {
-    const r = await client.send(
-      new InitiateAuthCommand({
-        AuthFlow: 'REFRESH_TOKEN_AUTH',
-        ClientId: clientId,
-        AuthParameters: { REFRESH_TOKEN: refreshToken },
-      })
-    );
-    if (!r.AuthenticationResult?.IdToken) fail('Cognito did not accept that token.');
-  } catch (err) {
-    fail(
-      `Cognito rejected the token: ${err instanceof Error ? err.message : String(err)}. ` +
-        'Copy it again from a page where you are signed in.'
-    );
-  }
-  return refreshToken;
+  const codePromise = waitForAuthorizationCode(state, () => {
+    stderr.write(`Opening your browser to sign in. If it does not open, visit:\n\n${url}\n\n`);
+    openBrowser(url);
+  });
+  const code = await codePromise;
+  return exchangeCode({ domain, clientId, code, verifier });
 }
 
 async function main(): Promise<void> {
-  const clientId = env.READ_WORTHY_COGNITO_CLIENT_ID?.trim();
-  if (!clientId) {
+  const saved = readSavedCredentials();
+  const clientId = env.READ_WORTHY_COGNITO_CLIENT_ID?.trim() || saved?.clientId;
+  const apiUrl = env.READ_WORTHY_API_URL?.trim() || saved?.apiUrl;
+  const domain = env.READ_WORTHY_COGNITO_DOMAIN?.trim() || saved?.cognitoDomain;
+  const region =
+    env.READ_WORTHY_COGNITO_REGION?.trim() ||
+    saved?.region ||
+    env.AWS_REGION?.trim() ||
+    'eu-south-2';
+  const usePassword = process.argv.includes('--password');
+
+  if (!clientId || !apiUrl || (!usePassword && !domain)) {
     fail(
-      'READ_WORTHY_COGNITO_CLIENT_ID is required (the Cognito app client id, from SSM ' +
-        '`<prefix>/user-pool-client-id` or the auth-stack output UserPoolClientId).'
+      'First run needs READ_WORTHY_API_URL, READ_WORTHY_COGNITO_CLIENT_ID and ' +
+        'READ_WORTHY_COGNITO_DOMAIN. `make mcp-login` reads them from SSM for you.'
     );
   }
-  const region = env.READ_WORTHY_COGNITO_REGION?.trim() || env.AWS_REGION?.trim() || 'eu-south-2';
-  const apiUrl = env.READ_WORTHY_API_URL?.trim();
 
-  const client = new CognitoIdentityProviderClient({ region });
-  const fromBrowser = process.argv.includes('--from-browser');
-  const refreshToken = fromBrowser
-    ? await tokenFromBrowser(client, clientId)
-    : await tokenFromPassword(client, clientId);
+  const refreshToken = usePassword
+    ? await tokenFromPassword(new CognitoIdentityProviderClient({ region }), clientId)
+    : await tokenFromBrowser(domain!, clientId);
 
+  const file = writeSavedCredentials({
+    apiUrl,
+    clientId,
+    refreshToken,
+    region,
+    ...(domain ? { cognitoDomain: domain } : {}),
+  });
   stderr.write(
-    fromBrowser
-      ? '\n✅ Token verified with Cognito.\n'
-      : '\n✅ Signed in. Your password was NOT stored.\n'
+    `\n✅ Signed in. Saved the refresh token to ${file} (owner-only permissions).\n` +
+      'Your MCP client config needs no env. The token lasts 365 days: run read-worthy-login again ' +
+      'to renew it, or delete the file to revoke local access.\n'
   );
-
-  if (apiUrl) {
-    const file = writeSavedCredentials({ apiUrl, clientId, refreshToken, region });
-    stderr.write(
-      `\nSaved the refresh token to ${file} (owner-only permissions).\n` +
-        'Your MCP client config now needs no env:\n\n' +
-        JSON.stringify(
-          {
-            mcpServers: {
-              'read-worthy': {
-                command: 'node',
-                args: [process.argv[1].replace(/login\.js$/, 'index.js')],
-              },
-            },
-          },
-          null,
-          2
-        ) +
-        '\n\nThe token lasts 365 days. Run read-worthy-login again to renew it; delete the file to revoke ' +
-        'local access.\n'
-    );
-    return;
-  }
-
-  // No API URL: nothing to save. Print the token for the user to place in
-  // READ_WORTHY_REFRESH_TOKEN (raw on stdout for scripting; guidance on stderr).
-  stderr.write(
-    '\nREAD_WORTHY_API_URL was not set, so nothing was saved. Put this in READ_WORTHY_REFRESH_TOKEN ' +
-      '(with READ_WORTHY_COGNITO_CLIENT_ID and READ_WORTHY_API_URL) in your MCP client config:\n\n'
-  );
-  stdout.write(`${refreshToken}\n`);
 }
 
 main().catch((err: unknown) => {

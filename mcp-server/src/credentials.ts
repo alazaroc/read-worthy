@@ -17,6 +17,8 @@ export interface SavedCredentials {
   clientId: string;
   refreshToken: string;
   region?: string;
+  /** Cognito Hosted UI domain, kept so re-login needs no arguments. */
+  cognitoDomain?: string;
 }
 
 export function credentialsPath(source: NodeJS.ProcessEnv = process.env): string {
