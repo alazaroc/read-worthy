@@ -275,14 +275,78 @@ and that a `SKIP` verdict alone is not a reason to archive.
 
 - **Output** — the updated document in the `list_recommendations` shape.
 
+### `list_topics` → `GET /topics`
+
+List the topics detected across the library, with link counts per recommendation
+(Read / Skim / Skip) and the estimated minutes left to read. Topic merges the user
+made in the app are applied.
+
+- **Input** — `{ "query": "mcp" }` (optional, up to 60 characters: only topics whose name contains it).
+- **Output** — topic groups with counts and minutes left.
+
+### `set_current_focus` → `POST /focus/goals` and `PUT /focus/active`
+
+Set what the user wants to learn now (a temporary learning goal), or `null` to go back
+to general recommendations. It never edits the permanent Knowledge Profile. Creating a
+goal makes one small Bedrock call to expand its keywords.
+
+- **Input** — `{ "goal": "Anthropic certifications" }` (2–200 characters) or `{ "goal": null }`.
+- **Output** — `{ "activeGoal": "…", "note": "Your Knowledge Profile is unchanged." }`.
+
+### `get_contextual_recommendations` → `GET /focus/recommendations`
+
+Re-rank the saved links for a goal. A link that is Skip in the general ranking can be
+Read for this goal, and the answer says why. Links that cover only part of a goal with
+several words come apart as `partialMatches`. Archived links and links already marked
+read or known are left out (archived ones appear, flagged, with `includeArchived`). No
+stored score changes. Deterministic: no model call.
+
+- **Input** — `{ "goal": "…", "includeArchived": false }`, both optional. Without `goal`, the active one is used; a new goal text becomes the active goal.
+- **Output** — `goal`, `excluded`, `documents[]` (each with `recommendationForGoal`, `generalRecommendation`, `change`, `why`, `minutes`, `archived`) and `partialMatches[]`.
+
+### `create_reading_plan` → `POST /plans`
+
+Build and save an ordered reading plan for a goal from the user's own links:
+introductory before advanced, redundant links left out (with the twin named), inferred
+gaps, minutes per item. No official syllabus is assumed. Deterministic: no model call.
+
+- **Input** — `{ "goal": "…" }` (optional; the active goal by default).
+- **Output** — the saved plan.
+
+### `get_reading_plan` → `GET /plans/{planId}`
+
+Fetch a saved plan with its progress and a `stale` flag that says whether the library
+or the goal changed since it was built.
+
+- **Input** — `{ "planId": "…" }` (optional; the most recently updated plan by default).
+- **Output** — the plan plus `stale`.
+
+### `export_markdown` → `GET /export/markdown`
+
+Export saved links as Markdown notes for Obsidian or Basic Memory, read-only. Each note
+has frontmatter (`source`, `topics`, `labels`, `difficulty`, `recommendation`, `goals`,
+`knowledge`, `favorite`, `archived`, `readingMinutes`, `exportedAt`) and the sections
+Summary, Concepts, Why it was recommended and For your goal. A goal with a saved plan
+also gets an index note that links the notes in plan order. Scores are not exported.
+The tool returns the files, so the agent writes them where the user wants.
+
+- **Input** — `{ "goal": "…", "topic": "…", "includeArchived": false }`, all optional. Without `goal` or `topic`, everything is exported; archived links are skipped unless `includeArchived` is true.
+- **Output** — `{ "note": "…", "files": [ { "path": "…", "content": "…" } ] }`.
+
 ## Tool → endpoint map
 
-| Tool                   | Endpoint                  |
-| ---------------------- | ------------------------- |
-| `submit_urls`          | `POST /imports`           |
-| `list_recommendations` | `GET /documents[?state=]` |
-| `explain_document`     | `GET /documents/{id}`     |
-| `organize_document`    | `PATCH /documents/{id}`   |
+| Tool                             | Endpoint                                        |
+| -------------------------------- | ----------------------------------------------- |
+| `submit_urls`                    | `POST /imports`                                 |
+| `list_recommendations`           | `GET /documents[?state=]`                       |
+| `explain_document`               | `GET /documents/{id}`                           |
+| `organize_document`              | `PATCH /documents/{id}`                         |
+| `list_topics`                    | `GET /topics`                                   |
+| `set_current_focus`              | `POST /focus/goals`, `PUT /focus/active`        |
+| `get_contextual_recommendations` | `GET /focus/recommendations`                    |
+| `create_reading_plan`            | `POST /plans`                                   |
+| `get_reading_plan`               | `GET /plans/{id}` (`GET /plans` for the latest) |
+| `export_markdown`                | `GET /export/markdown`                          |
 
 ## Run it locally
 
@@ -335,13 +399,13 @@ In a Kiro cloud session you do not need the repo — install the **Kiro Power**
 (`npm publish -w mcp-server`). Set the `READ_WORTHY_*` environment the Power's
 `mcp.json` expects (API URL + client id + refresh token from `read-worthy-login`), then
 just talk to the agent: "add these links to my
-Read Worthy", "what should I read?", "why is this one a SKIP?". See
+Read Worthy", "what should I read?", "why is this one a SKIP?", "what should I read first to learn MCP?". See
 [`power/skills/connect-to-read-worthy/SKILL.md`](../power/skills/connect-to-read-worthy/SKILL.md).
 
 ## Testing
 
 A no-network test suite (`mcp-server/test/server.test.ts`, run with `node --test`)
-asserts the four tool names and input schemas, validates each schema's
+asserts the ten tool names and input schemas, validates each schema's
 accept/reject behavior, and exercises every handler against a stubbed `fetch`.
 `mcp-server/test/credentials.test.ts` covers the saved credentials file:
 
@@ -350,7 +414,7 @@ npm test -w mcp-server
 ```
 
 A PostFileSave hook (`.kiro/hooks/mcp-contract-on-save.json`) runs a contract
-guard on every edit of the server source, rebuilding and asserting the four
+guard on every edit of the server source, rebuilding and asserting the ten
 tools and their schemas are still present.
 
 ## Install into each client
@@ -407,7 +471,7 @@ Same shape, in `claude_desktop_config.json` (macOS:
 }
 ```
 
-Restart Claude Desktop; the four tools appear under the 🔌 connector menu.
+Restart Claude Desktop; the ten tools appear under the 🔌 connector menu.
 
 ### ChatGPT
 
@@ -419,7 +483,7 @@ identical to the Kiro case above — that is the whole point of MCP: **one serve
 every client, no rewrite**. For the challenge demo, prefer Kiro (the evaluated
 product); mention ChatGPT only as "works with any MCP client".
 
-> Any client gets the **same four tools**. The server is the integration; the
+> Any client gets the **same ten tools**. The server is the integration; the
 > client is interchangeable.
 
 ## MCP vs A2A vs OpenAPI — which standard, and why MCP here
@@ -449,7 +513,7 @@ is the natural future home for the browser extension — noted, not built.
 ## MCP server best-practices this server follows
 
 - **Verb+object tool names, stable across versions** — `submit_urls`,
-  `list_recommendations`, `explain_document`. The model chooses a tool by its
+  `list_recommendations`, `explain_document`, `set_current_focus`. The model chooses a tool by its
   name and description, so these read like intents.
 - **Rich descriptions on every tool and every parameter.** Each tool's
   description states what it does, which endpoint it maps to, and what it
@@ -466,4 +530,4 @@ is the natural future home for the browser extension — noted, not built.
   `list_recommendations`).
 - **Secrets only via environment**, never in code or args — API URL + a Cognito
   id token (or the email/password trio). A contract-guard hook re-verifies the
-  four tools and their schemas on every edit of the server source.
+  ten tools and their schemas on every edit of the server source.

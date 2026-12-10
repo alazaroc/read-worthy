@@ -13,6 +13,7 @@ import { bedrockDraftProfileFromText } from '../lib/bedrock.js';
 import { hasUserToken, setUserToken, getUserToken } from '../lib/profile-tokens.js';
 import { toRawGitHubUrl } from '../lib/github-url.js';
 import { readabilityExtract } from '../lib/retrieve.js';
+import { safeFetch } from '../lib/safe-fetch.js';
 import { authenticate, parseBody } from '../lib/handler-utils.js';
 import { badRequest, ok, serverError } from '../lib/response.js';
 import { now } from '../lib/ids.js';
@@ -55,7 +56,7 @@ async function fetchPublicText(url: string): Promise<string> {
   const timer = setTimeout(() => ctrl.abort(), IMPORT_FETCH_TIMEOUT_MS);
   timer.unref?.();
   try {
-    const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
+    const res = await safeFetch(url, { signal: ctrl.signal });
     if (!res.ok) {
       throw new Error(`The URL could not be fetched (HTTP ${res.status}).`);
     }
@@ -121,7 +122,7 @@ async function fetchSourceFile(rawInput: string, token?: string): Promise<string
   try {
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(resolved, { signal: ctrl.signal, redirect: 'follow', headers });
+    const res = await safeFetch(resolved, { signal: ctrl.signal, headers });
     if (res.status === 404) {
       throw new Error(
         'File not found (HTTP 404). Check the path, branch, and that the token can read this repo.'

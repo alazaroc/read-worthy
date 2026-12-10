@@ -1,0 +1,464 @@
+{
+  "schemaVersion": "2.0",
+  "projectId": "read-worthy",
+  "knowledgeGraph": {
+    "tags": ["serverless", "bedrock", "sqs"],
+    "posts": []
+  },
+  "blocks": {
+    "hero": {
+      "source": "catalog",
+      "actions": ["demo", "repository"]
+    },
+    "productGallery": {
+      "source": "catalog",
+      "maxItems": 6
+    },
+    "productHighlights": {
+      "source": "catalog",
+      "maxItems": 6
+    },
+    "whyIBuiltIt": {
+      "source": "catalog"
+    },
+    "whatItDoes": {
+      "source": "catalog"
+    },
+    "howItWorks": {
+      "steps": [
+        {
+          "id": "describe-what-you-know",
+          "title": {
+            "en": "Describe what you already know",
+            "es": "Cuenta qué sabes ya"
+          },
+          "summary": {
+            "en": "Write once what you master, what you are learning and what you want to avoid. Every link is judged against that profile.",
+            "es": "Escribe una vez lo que dominas, lo que estás aprendiendo y lo que quieres evitar. Cada enlace se juzga contra ese perfil."
+          }
+        },
+        {
+          "id": "paste-your-links",
+          "title": {
+            "en": "Paste your links",
+            "es": "Pega tus enlaces"
+          },
+          "summary": {
+            "en": "Up to 500 links per batch. The app answers at once and analyses them in the background.",
+            "es": "Hasta 500 enlaces por lote. La app responde al instante y los analiza en segundo plano."
+          }
+        },
+        {
+          "id": "get-a-verdict",
+          "title": {
+            "en": "Get a verdict and a reason",
+            "es": "Recibe un veredicto y su razón"
+          },
+          "summary": {
+            "en": "Each link comes back as Read, Skim or Skip, with a Priority score and a written reason. Only an explicit I know this adds to what the app thinks you know.",
+            "es": "Cada enlace vuelve como Read, Skim o Skip, con una puntuación de prioridad y una razón escrita. Solo un Ya lo sé explícito suma a lo que la app cree que sabes."
+          }
+        },
+        {
+          "id": "aim-at-a-goal",
+          "title": {
+            "en": "Aim it at what you learn now",
+            "es": "Apúntalo a lo que aprendes ahora"
+          },
+          "summary": {
+            "en": "Set a learning goal and a link that is Skip in general can become Read for it. Turn the goal into a reading plan in sessions of 15, 30 or 60 minutes.",
+            "es": "Fija un objetivo de aprendizaje y un enlace que en general es Skip puede pasar a Read para él. Conviértelo en un plan de lectura por sesiones de 15, 30 o 60 minutos."
+          }
+        }
+      ]
+    },
+    "architectureOverview": {
+      "image": "assets/architecture.png",
+      "alt": {
+        "en": "Read Worthy AWS architecture: CloudFront and S3 frontend, Cognito, HTTP API with eight Lambdas, an SQS queue and analysis worker calling Amazon Bedrock, DynamoDB and scheduled email jobs",
+        "es": "Arquitectura AWS de Read Worthy: frontend en CloudFront y S3, Cognito, HTTP API con ocho Lambdas, cola SQS y worker de análisis que llama a Amazon Bedrock, DynamoDB y tareas programadas de correo"
+      },
+      "caption": {
+        "en": "Logical view of the deployed stacks. The model is only called from the analysis worker and from goal and topic handling.",
+        "es": "Vista lógica de los stacks desplegados. El modelo solo se llama desde el worker de análisis y al tratar objetivos y temas."
+      },
+      "parts": [
+        {
+          "id": "frontend",
+          "label": {
+            "en": "CloudFront and S3",
+            "es": "CloudFront y S3"
+          },
+          "role": {
+            "en": "Serves the React PWA from a private bucket.",
+            "es": "Sirve la PWA en React desde un bucket privado."
+          }
+        },
+        {
+          "id": "auth",
+          "label": {
+            "en": "Amazon Cognito",
+            "es": "Amazon Cognito"
+          },
+          "role": {
+            "en": "Sign-up and sign-in, with optional Google.",
+            "es": "Registro e inicio de sesión, con Google opcional."
+          }
+        },
+        {
+          "id": "api",
+          "label": {
+            "en": "HTTP API",
+            "es": "HTTP API"
+          },
+          "role": {
+            "en": "Every route sits behind a JWT authorizer.",
+            "es": "Todas las rutas van tras un authorizer JWT."
+          }
+        },
+        {
+          "id": "handlers",
+          "label": {
+            "en": "Eight API Lambdas",
+            "es": "Ocho Lambdas de API"
+          },
+          "role": {
+            "en": "One per domain: profile, imports, documents, users, focus, topics, plans and export.",
+            "es": "Una por dominio: profile, imports, documents, users, focus, topics, plans y export."
+          }
+        },
+        {
+          "id": "queue",
+          "label": {
+            "en": "SQS queue and DLQ",
+            "es": "Cola SQS y DLQ"
+          },
+          "role": {
+            "en": "Holds the links to analyse, with retries and a dead-letter queue.",
+            "es": "Guarda los enlaces por analizar, con reintentos y cola de mensajes fallidos."
+          }
+        },
+        {
+          "id": "worker",
+          "label": {
+            "en": "Analysis worker",
+            "es": "Worker de análisis"
+          },
+          "role": {
+            "en": "Fetches, extracts, scores and explains each link.",
+            "es": "Descarga, extrae, puntúa y explica cada enlace."
+          }
+        },
+        {
+          "id": "bedrock",
+          "label": {
+            "en": "Amazon Bedrock",
+            "es": "Amazon Bedrock"
+          },
+          "role": {
+            "en": "Extraction, semantic scoring and the written reason.",
+            "es": "Extracción, puntuación semántica y la razón escrita."
+          }
+        },
+        {
+          "id": "tables",
+          "label": {
+            "en": "DynamoDB",
+            "es": "DynamoDB"
+          },
+          "role": {
+            "en": "Four on-demand tables for users, profiles, batches and documents.",
+            "es": "Cuatro tablas bajo demanda para users, profiles, batches y documents."
+          }
+        },
+        {
+          "id": "content",
+          "label": {
+            "en": "S3 content bucket",
+            "es": "Bucket S3 de contenido"
+          },
+          "role": {
+            "en": "Offloads extracted text above 300 KB.",
+            "es": "Descarga el texto extraído de más de 300 KB."
+          }
+        },
+        {
+          "id": "schedules",
+          "label": {
+            "en": "EventBridge and SES",
+            "es": "EventBridge y SES"
+          },
+          "role": {
+            "en": "Email digests and the daily re-import of postponed links.",
+            "es": "Resúmenes por correo y reimportación diaria de enlaces aplazados."
+          }
+        }
+      ]
+    },
+    "featuredDecisions": {
+      "items": [
+        {
+          "id": "model-reads-code-decides",
+          "ref": "0001",
+          "title": {
+            "en": "The model reads, code decides",
+            "es": "El modelo lee, el código decide"
+          },
+          "summary": {
+            "en": "Bedrock extracts concepts and scores relevance, novelty and redundancy. The Priority score and the verdict are plain functions, so they are reproducible and testable, and a deterministic fallback answers when the model fails.",
+            "es": "Bedrock extrae conceptos y puntúa relevancia, novedad y redundancia. La prioridad y el veredicto son funciones puras, reproducibles y comprobables, y un fallback determinista responde cuando falla el modelo."
+          },
+          "tradeOff": {
+            "en": "Two scoring paths to maintain.",
+            "es": "Dos caminos de scoring que mantener."
+          }
+        },
+        {
+          "id": "analysis-in-a-queue",
+          "ref": "0002",
+          "title": {
+            "en": "Analysis runs in a queue, never in the request",
+            "es": "El análisis va en una cola, nunca en la petición"
+          },
+          "summary": {
+            "en": "Importing answers at once. A queue and a worker with bounded concurrency analyse links in the background, with retries and a dead-letter queue, so a bad link or a throttled model never blocks the app.",
+            "es": "Importar responde al instante. Una cola y un worker con concurrencia acotada analizan los enlaces en segundo plano, con reintentos y cola de mensajes fallidos, así que un enlace malo o un modelo con throttling no bloquea la app."
+          },
+          "tradeOff": {
+            "en": "Large batches finish later, and a redelivered message can double-count a counter.",
+            "es": "Los lotes grandes terminan más tarde, y un mensaje reentregado puede contar dos veces un contador."
+          }
+        },
+        {
+          "id": "goals-re-rank-not-re-score",
+          "ref": "0005",
+          "title": {
+            "en": "Goals re-rank, they do not re-score",
+            "es": "Los objetivos reordenan, no vuelven a puntuar"
+          },
+          "summary": {
+            "en": "A learning goal expands into keywords and re-ranks your own links from stored metadata. A link that is Skip in general can become Read for the goal, with the reason, and no stored score changes.",
+            "es": "Un objetivo de aprendizaje se expande en palabras clave y reordena tus propios enlaces a partir de metadatos guardados. Un enlace Skip en general puede pasar a Read para el objetivo, con la razón, sin cambiar ninguna puntuación guardada."
+          },
+          "tradeOff": {
+            "en": "Keyword matching has known misses, so it was checked on a real library first.",
+            "es": "La coincidencia por palabras clave tiene fallos conocidos, así que se comprobó antes sobre una biblioteca real."
+          }
+        },
+        {
+          "id": "no-vector-database",
+          "ref": "0003",
+          "title": {
+            "en": "No vector database, no always-on compute",
+            "es": "Sin base vectorial ni cómputo siempre encendido"
+          },
+          "summary": {
+            "en": "On-demand DynamoDB, ARM Lambdas and queues scale with use. Novelty compares normalised concepts instead of embeddings, which stay behind a flag that is off.",
+            "es": "DynamoDB bajo demanda, Lambdas ARM y colas escalan con el uso. La novedad compara conceptos normalizados en lugar de embeddings, que siguen tras un flag desactivado."
+          },
+          "tradeOff": {
+            "en": "Less precise than embeddings once libraries reach thousands of links.",
+            "es": "Menos preciso que los embeddings cuando las bibliotecas lleguen a miles de enlaces."
+          }
+        }
+      ]
+    },
+    "costsAndOperations": {
+      "costs": {
+        "status": "not-measured",
+        "summary": {
+          "en": "Billing and usage were not reviewed for this case study, so no figure is shown. Model calls are the variable cost; the other services are pay per request.",
+          "es": "No se revisaron la facturación ni el uso para este case study, así que no se muestra ninguna cifra. Las llamadas al modelo son el coste variable; el resto de servicios es de pago por petición."
+        }
+      },
+      "operations": [
+        {
+          "id": "limits-on-spend",
+          "title": {
+            "en": "Limits on spend",
+            "es": "Límites de gasto"
+          },
+          "summary": {
+            "en": "100 new links per user per day, 500 per batch, five concurrent analyses and a throttled API.",
+            "es": "100 enlaces nuevos por usuario y día, 500 por lote, cinco análisis simultáneos y una API con límite de peticiones."
+          }
+        },
+        {
+          "id": "tests-before-push",
+          "title": {
+            "en": "Tests before every push",
+            "es": "Tests antes de cada push"
+          },
+          "summary": {
+            "en": "A pre-push hook and the pipeline run lint, types and tests, including property-based tests for scoring and URLs.",
+            "es": "Un hook de pre-push y el pipeline ejecutan lint, tipos y tests, incluidos tests basados en propiedades para el scoring y las URL."
+          }
+        },
+        {
+          "id": "deploy-from-main",
+          "title": {
+            "en": "Deploys from main",
+            "es": "Despliegue desde main"
+          },
+          "summary": {
+            "en": "One pipeline deploys to production from main with short-lived credentials; everything is AWS CDK.",
+            "es": "Un pipeline despliega a producción desde main con credenciales de corta duración; todo es AWS CDK."
+          }
+        }
+      ]
+    },
+    "featuredLessons": {
+      "items": [
+        {
+          "id": "region-support-shapes-design",
+          "section": 8,
+          "title": {
+            "en": "Region support shapes the design",
+            "es": "El soporte de la región condiciona el diseño"
+          },
+          "summary": {
+            "en": "In eu-south-2 the Nova model works only through an inference profile, and the CloudFormation type for application profiles does not exist there, so one is created through the API.",
+            "es": "En eu-south-2 el modelo Nova solo funciona mediante un inference profile, y el tipo de CloudFormation para application profiles no existe allí, así que se crea con la API."
+          }
+        },
+        {
+          "id": "measure-matching-on-real-data",
+          "section": 8,
+          "title": {
+            "en": "Measure matching on real data",
+            "es": "Mide la coincidencia con datos reales"
+          },
+          "summary": {
+            "en": "One generic keyword and the short word AI matched unrelated links until goal matching was checked on a real library of 32 links.",
+            "es": "Una palabra clave genérica y la palabra corta AI coincidían con enlaces sin relación hasta que se comprobó la coincidencia por objetivo con una biblioteca real de 32 enlaces."
+          }
+        },
+        {
+          "id": "green-tests-are-not-quality",
+          "section": 8,
+          "title": {
+            "en": "Green tests do not prove useful verdicts",
+            "es": "Tests en verde no prueban veredictos útiles"
+          },
+          "summary": {
+            "en": "A golden set of recommendation cases runs in CI against the deterministic scorer, and on demand against Bedrock.",
+            "es": "Un conjunto de casos de recomendación se ejecuta en CI contra el scorer determinista, y bajo demanda contra Bedrock."
+          }
+        },
+        {
+          "id": "queues-deliver-at-least-once",
+          "section": 8,
+          "title": {
+            "en": "Queues deliver at least once",
+            "es": "Las colas entregan al menos una vez"
+          },
+          "summary": {
+            "en": "A redelivered message can double-count a per-user counter. It is documented and left as is, because the fix would change the write model.",
+            "es": "Un mensaje reentregado puede contar dos veces un contador por usuario. Está documentado y se deja así, porque la corrección cambiaría el modelo de escritura."
+          }
+        }
+      ]
+    },
+    "evolutionTimeline": {
+      "events": [
+        {
+          "id": "first-commit",
+          "date": "2026-09-30",
+          "title": {
+            "en": "First commit",
+            "es": "Primer commit"
+          },
+          "summary": {
+            "en": "The repository starts from a serverless starter; the product domain arrives the next day.",
+            "es": "El repositorio parte de una plantilla serverless; el dominio del producto llega al día siguiente."
+          }
+        },
+        {
+          "id": "version-1-0",
+          "date": "2026-10-05",
+          "title": {
+            "en": "Version 1.0.0",
+            "es": "Versión 1.0.0"
+          },
+          "summary": {
+            "en": "First tagged release, with the browser extension and the MCP server already in the repository.",
+            "es": "Primera versión etiquetada, con la extensión de navegador y el servidor MCP ya en el repositorio."
+          }
+        },
+        {
+          "id": "email-digests",
+          "date": "2026-10-25",
+          "title": {
+            "en": "Email digests",
+            "es": "Resúmenes por correo"
+          },
+          "summary": {
+            "en": "A weekly digest and a to-read queue.",
+            "es": "Un resumen semanal y una cola de lectura."
+          }
+        },
+        {
+          "id": "cost-attribution",
+          "date": "2026-11-14",
+          "title": {
+            "en": "Bedrock cost attribution",
+            "es": "Atribución de costes de Bedrock"
+          },
+          "summary": {
+            "en": "Model calls go through an application inference profile so spend can be split by tag.",
+            "es": "Las llamadas al modelo pasan por un application inference profile para poder separar el gasto por etiqueta."
+          }
+        },
+        {
+          "id": "version-1-3",
+          "date": "2026-12-02",
+          "title": {
+            "en": "Version 1.3.0",
+            "es": "Versión 1.3.0"
+          },
+          "summary": {
+            "en": "A tool to organise documents from an agent, and a reworked digest.",
+            "es": "Una herramienta para organizar documentos desde un agente y un resumen por correo rediseñado."
+          }
+        },
+        {
+          "id": "goals-and-plans",
+          "date": "2026-12-09",
+          "title": {
+            "en": "Learning goals, plans and export",
+            "es": "Objetivos, planes y exportación"
+          },
+          "summary": {
+            "en": "Goals on the For you page, topic exploration, reading plans and Markdown export arrive after the 1.3.0 tag.",
+            "es": "Objetivos en la página For you, exploración de temas, planes de lectura y exportación a Markdown llegan después de la etiqueta 1.3.0."
+          }
+        }
+      ]
+    },
+    "technicalDeepDive": {
+      "showFullReport": true,
+      "links": [
+        {
+          "id": "decision-scoring",
+          "kind": "decision",
+          "ref": "0001",
+          "label": {
+            "en": "Why the model does not decide",
+            "es": "Por qué el modelo no decide"
+          }
+        },
+        {
+          "id": "source-repository",
+          "kind": "repository",
+          "label": {
+            "en": "Source code",
+            "es": "Código fuente"
+          }
+        }
+      ]
+    },
+    "resources": {
+      "source": "project"
+    }
+  }
+}

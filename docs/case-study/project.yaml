@@ -1,0 +1,65 @@
+# Project Case Study metadata — schema 1.0
+# Public documentation is written in English. Keep id and slug stable forever.
+# Field contract: schema/project.schema.json in the playingaws-case-study skill.
+
+schemaVersion: "1.0"
+id: "read-worthy"
+slug: "read-worthy"
+title: "Read Worthy"
+summary: "Serverless AWS app that scores a reading backlog by marginal knowledge value against a personal profile and explains each Read, Skim or Skip verdict."
+
+# Lifecycle of the project: experimental | active | maintenance | archived
+status: "active"
+
+# private: never exported | unlisted: exportable, not listed | public: exportable and listable
+caseStudyVisibility: "public"
+
+# draft | in-review | approved. Only "approved" can be exported.
+reviewStatus: "in-review"
+lastReviewedAt: "2026-12-10"
+
+# lite: short report, diagram optional | full: all sections substantive, diagram + decisions required
+depth: "full"
+
+technologies:
+  - "React"
+  - "TypeScript"
+  - "AWS CDK"
+  - "AWS Lambda"
+  - "Amazon API Gateway"
+  - "Amazon DynamoDB"
+  - "Amazon SQS"
+  - "Amazon S3"
+  - "Amazon CloudFront"
+  - "Amazon Cognito"
+  - "Amazon Bedrock"
+  - "Amazon EventBridge"
+  - "Amazon SES"
+topics:
+  - "serverless"
+  - "generative AI"
+  - "asynchronous processing"
+  - "deterministic scoring"
+  - "MCP"
+  - "learning goals"
+  - "reading plans"
+
+links:
+  demo: "https://read.playingaws.com"
+  repository: "https://github.com/alazaroc/read-worthy"
+  documentation: "https://github.com/alazaroc/read-worthy/blob/main/INSTALL.md"
+  changelog: "https://github.com/alazaroc/read-worthy/releases"
+
+architecture:
+  summary: "Static React PWA on S3 and CloudFront, an HTTP API with a Cognito JWT authorizer, SQS plus a Lambda worker for asynchronous analysis with Amazon Bedrock, DynamoDB for state, eight API Lambdas (including learning goals, topics, plans and Markdown export) and EventBridge-scheduled email jobs."
+  # Editable source committed in this repository; never copied to the public export.
+  diagram: "architecture/architecture.drawio"
+  # Public SVG/PNG/WebP images. Only these are copied to export/assets/ and the blog.
+  exports:
+    - "architecture/architecture.svg"
+    - "architecture/architecture.png"
+
+relatedArticles: []
+
+startedAt: "2026-09-30"
+updatedAt: "2026-12-10"

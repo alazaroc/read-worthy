@@ -1,13 +1,13 @@
 ---
 name: connect-to-read-worthy
-description: Connect to a hosted Read Worthy and triage reading via its four MCP tools — submit URLs, list READ/SKIM/SKIP recommendations, read a document's explanation, and archive, star or label documents. Use when the user wants to decide what in a pile of links is worth their attention.
+description: Connect to a hosted Read Worthy and triage reading via its ten MCP tools — submit URLs, list READ/SKIM/SKIP recommendations, read a document's explanation, archive, star or label documents, set a learning goal, build a reading plan, and export links as Markdown notes. Use when the user wants to decide what in a pile of links is worth their attention.
 ---
 
 # Connect to Read Worthy
 
 This Power packages the capability to **connect to a hosted Read Worthy
 deployment from any Kiro agent** — it is NOT the application's source code.
-The agent using this Power does not need the repo; it only needs the four MCP
+The agent using this Power does not need the repo; it only needs the ten MCP
 tools wired by this Power's `mcp.json` and the environment configured below.
 
 Read Worthy answers one question about a pile of links: **what deserves

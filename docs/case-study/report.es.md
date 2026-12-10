@@ -1,0 +1,128 @@
+---
+schemaVersion: '1.0'
+id: 'read-worthy'
+slug: 'read-worthy'
+reviewStatus: 'in-review'
+lastReviewedAt: '2026-12-10'
+---
+
+# Read Worthy
+
+> Esto es un case study, no un tutorial. Está escrito para ingenieros que quieren juzgar cómo un producto serverless pequeño combina código determinista con un modelo de lenguaje y cuánto esfuerzo de diseño supuso. Tras leerlo podrás valorar la arquitectura, el enfoque de scoring, la operación y las debilidades conocidas. Las afirmaciones sobre código citan el repositorio en el commit `2115efe` (10 de diciembre de 2026).
+
+## 1. Resumen
+
+Read Worthy es una aplicación web serverless que reduce el backlog de lectura. El usuario describe una vez qué sabe ya, qué está aprendiendo y qué le interesa, y después pega hasta 500 enlaces por lote (`backend/src/handlers/imports.ts:42`). Cada enlace se descarga, se analiza y recibe un veredicto (Read, Skim o Skip), una puntuación de prioridad de 0 a 100 y una razón escrita, en lugar de limitarse a guardarse. El objetivo del producto es ahorrar atención, no almacenar contenido (`README.md:5`).
+
+La versión del paquete es la 1.3.0 (`package.json:3`) y la última etiqueta de Git es `v1.3.0`. Desde esa etiqueta, `main` ha ganado una segunda capa de funciones que aún no se han publicado: objetivos de aprendizaje, exploración de temas, planes de lectura y exportación a Markdown (`docs/v2-roadmap.md:3-14`). El repositorio incluye una PWA en React, una API HTTP, un worker de análisis asíncrono, resúmenes por correo, un servidor MCP con diez herramientas para agentes y una extensión opcional de navegador (`mcp-server/src/tools.ts:419-530`, `browser-extension/manifest.json:2-4`). El código es de código abierto con licencia MIT y además funciona como app alojada en `read.playingaws.com` (`README.md:9`). Este informe refleja el repositorio a 10 de diciembre de 2026. No se ha accedido al entorno de producción, a la facturación ni a la analítica.
+
+## 2. Problema y motivación
+
+Una lista de lectura para más tarde crece más rápido de lo que se lee, y la mayoría de herramientas juzgan un enlace por sí mismo. Un gran artículo sobre algo que el lector ya domina sigue pareciendo valioso. Read Worthy puntúa cada documento frente al perfil y al conocimiento previo de una persona, de modo que un artículo bien escrito que no aporta nada nuevo a esa persona se descarta (`README.md:29`). La idea central es el Marginal Knowledge Value (MKV): lo que un documento aporta a este usuario dado lo que ya sabe. [inference]
+
+El producto es deliberadamente estrecho. No es un gestor de marcadores, ni una app de leer más tarde, ni un lector RSS, ni una base de conocimiento general, y los cambios que lo acerquen a alguna de esas cosas quedan fuera de alcance (`README.md:76-78`). Solo la señal explícita «Already read / I know this» añade conceptos al conocimiento adquirido del usuario. Importar, marcar como favorito o archivar un documento nunca lo hace (`README.md:44`).
+
+## 3. Objetivos y restricciones
+
+Objetivos comprobables en el repositorio:
+
+- Responder a una importación en pocos segundos y no mantener nunca una petición abierta: los lotes de URL se encolan y se analizan en segundo plano (`infra/cdk/lib/api-stack.ts:94-98`, `infra/cdk/lib/api-stack.ts:362-367`).
+- Dar a cada documento un veredicto, una puntuación y una explicación, incluso cuando falla la descarga o el modelo (`backend/src/handlers/analysis-worker.ts:251-253`, `backend/src/handlers/analysis-worker.ts:270`).
+- Permitir que el usuario oriente las recomendaciones a un objetivo de aprendizaje actual sin cambiar ninguna puntuación almacenada: un objetivo puede promover un enlace que en general es Skip, e indica por qué (`shared/src/focus.ts:270`, `docs/v2-roadmap.md:7-8`).
+- Mantener los datos de cada usuario privados para su identidad de Cognito (`backend/src/handlers/documents.ts:38`, `backend/src/handlers/documents.ts:203`).
+- No costar nada cuando nadie la usa: DynamoDB bajo demanda, Lambdas ARM64 y ningún cómputo siempre encendido (`infra/cdk/lib/storage-stack.ts:26-30`, `infra/cdk/lib/api-stack.ts:164`).
+
+Restricciones que moldearon el diseño:
+
+- Un nivel gratuito alojado con un límite diario de 100 URL nuevas por usuario (`shared/src/constants.ts:16`). Las duplicadas y las que el usuario ya posee no consumen cuota (`backend/src/handlers/imports.ts:225-229`).
+- Dimensionado para decenas o cientos de documentos por usuario, sin base de datos vectorial. Los embeddings están tras un flag desactivado (`infra/cdk/lib/api-stack.ts:356`).
+- Los modelos Amazon Nova en `eu-south-2` solo se pueden invocar mediante un inference profile, así que el id del modelo es el de un perfil (`infra/cdk/lib/api-stack.ts:25-36`).
+- Una sola persona desarrolladora. El tamaño del equipo y el presupuesto de tiempo no constan en el repositorio. [inference]
+
+## 4. Arquitectura
+
+![Read Worthy AWS architecture](architecture/architecture.png)
+
+El sistema tiene cinco partes, todas definidas con AWS CDK (`infra/cdk/lib/`).
+
+1. **Frontend.** Una PWA en React se sirve desde un bucket S3 privado a través de CloudFront con origin access control, una función de respuesta que añade cabeceras de seguridad y un fallback a `index.html` para las rutas del cliente (`infra/cdk/lib/frontend-stack.ts:35-75`). El service worker se actualiza bajo confirmación del usuario (`frontend/vite.config.ts:35`).
+2. **Autenticación.** Un user pool de Cognito con registro público, contraseñas de 12 caracteres y MFA desactivado (`infra/cdk/lib/auth-stack.ts:60-72`). El acceso con Google solo se configura si se aportan las credenciales OAuth (`infra/cdk/lib/auth-stack.ts:23-25`). Un trigger de pre-signup autoconfirma las cuentas nativas y deja `email_verified` en falso a propósito, de modo que la verificación es un aviso no bloqueante (`backend/src/handlers/pre-signup.ts:9-19`).
+3. **API síncrona.** Una HTTP API de API Gateway con authorizer JWT de Cognito y un límite de 50 peticiones por segundo con ráfaga de 100 por ruta (`infra/cdk/lib/api-stack.ts:126-151`). La atienden ocho Lambdas, una por dominio: profile, imports, documents y users, más focus, topics, plans y export, que se añadieron después de la versión 1.3.0 (`infra/cdk/lib/api-stack.ts:237-333`, `infra/cdk/lib/api-stack.ts:383`). La Lambda de focus hace una llamada a Bedrock por cada objetivo creado o editado, y la de topics una llamada para organizar temas, con un timeout de 25 s. Plans y export son deterministas (`backend/src/handlers/focus.ts:30-38`, `backend/src/handlers/topics.ts:22-30`, `backend/src/handlers/plans.ts:29-31`).
+4. **Análisis asíncrono.** La Lambda de imports canonicaliza y deduplica las URL y las encola en SQS. Un worker con 1024 MB, 120 s de timeout y concurrencia reservada de 5 consume la cola en lotes de 5 con informe de fallos parciales. Los mensajes pasan a una cola de mensajes fallidos tras 3 recepciones (`infra/cdk/lib/api-stack.ts:89-98`, `infra/cdk/lib/api-stack.ts:335-367`). Por documento descarga, extrae con Amazon Bedrock, puntúa, explica, persiste y actualiza contadores (`backend/src/handlers/analysis-worker.ts:184`, `backend/src/handlers/analysis-worker.ts:236`).
+5. **Tareas programadas.** Reglas de EventBridge ejecutan el resumen por correo en franjas fijas a las 00:00, 08:00 y 16:00 UTC y una tarea diaria a las 00:30 UTC que reimporta las URL que el límite diario aplazó (`infra/cdk/lib/api-stack.ts:454-470`, `infra/cdk/lib/api-stack.ts:508-512`). Los correos salen por Amazon SES en `eu-west-1` (`infra/cdk/lib/api-stack.ts:408-410`).
+
+Los datos viven en cuatro tablas de DynamoDB (users, profiles, batches y documents). Los objetivos, las fusiones de temas y los planes de lectura no son tablas nuevas: cada uno es un ítem de la tabla users con clave `FOCUS#<propietario>`, `TOPICS#<propietario>` o `PLANS#<propietario>` (`backend/src/handlers/focus.ts:38`, `backend/src/handlers/topics.ts:30`, `backend/src/handlers/plans.ts:34`). Las tablas son todas bajo demanda, con recuperación a un punto en el tiempo y política de retención. La tabla documents tiene tres índices secundarios globales: por propietario, por propietario y estado, y por lote (`infra/cdk/lib/storage-stack.ts:26-30`, `infra/cdk/lib/storage-stack.ts:64-80`). El id del documento es un hash del propietario y la URL canónica, así que reimportar es un upsert idempotente (`shared/src/url.ts:60-67`). El texto extraído de más de 300 KB se descarga a un bucket S3 privado (`backend/src/handlers/analysis-worker.ts:54`, `infra/cdk/lib/storage-stack.ts:85-90`).
+
+Los límites de confianza son sencillos. Toda ruta de la API está tras el authorizer JWT, cada handler filtra por el subject de Cognito de quien llama, y el código que descarga URL aportadas por el usuario está en dos sitios: el worker de análisis y el handler de profile, que importa o sincroniza un perfil desde una URL (`backend/src/lib/retrieve.ts:14`, `backend/src/lib/retrieve.ts:444`, `backend/src/handlers/profile.ts:59`, `backend/src/handlers/profile.ts:125`). Ambos pasan por `safeFetch`, que solo acepta http y https en los puertos por defecto, rechaza nombres de host internos y cualquier host que resuelva a una dirección privada, comprueba cada redirección a mano y elimina la cabecera Authorization cuando una redirección sale del origen inicial (`backend/src/lib/safe-fetch.ts:24`, `backend/src/lib/safe-fetch.ts:59`, `shared/src/url.ts:161-171`). Resuelve el DNS una vez para comprobar y otra para descargar, de modo que un host que cambie de respuesta entre las dos no queda cubierto; las Lambdas funcionan fuera de una VPC. El diagrama muestra la vista lógica derivada de los stacks de CDK, sin datos de cuenta.
+
+## 5. Decisiones clave y compromisos
+
+**Scoring híbrido: el modelo lee, el código decide.** Bedrock extrae temas, conceptos y afirmaciones y puntúa de forma semántica la relevancia, la novedad y la redundancia. La frescura, la prioridad final y el mapeo a Read/Skim/Skip son funciones puras del paquete compartido (`shared/src/scoring.ts:83-90`, `shared/src/scoring.ts:262-285`). La prioridad es `0,45 × relevancia + 0,35 × novedad + 0,2 × (100 − redundancia)`, de modo que la frescura nunca penaliza el material atemporal. La alternativa de dejar que el modelo emita el veredicto final sería más simple pero ni reproducible ni comprobable con tests de propiedades. El coste son dos caminos de scoring que mantener. Conviene revisarlo si las puntuaciones del modelo resultan lo bastante estables como para prescindir de los umbrales.
+
+**Un fallback determinista en lugar de fallar.** Cuando falla la extracción o el scoring con el LLM, el worker puntúa a partir de metadatos y coincidencia de cadenas y aun así devuelve un veredicto (`backend/src/handlers/analysis-worker.ts:251-253`, `backend/src/handlers/analysis-worker.ts:270`). Los documentos degradados se marcan, de modo que la interfaz no presenta un veredicto débil como si fuera seguro. El compromiso es una calidad menor en esos documentos.
+
+**SQS y un worker acotado para el análisis.** La API nunca llama a Bedrock para los lotes. La concurrencia reservada de 5 limita la carga sobre Bedrock y sobre el host, y un visibility timeout de 720 s equivale a seis veces el timeout del worker (`infra/cdk/lib/api-stack.ts:93-98`, `infra/cdk/lib/api-stack.ts:350`). Las importaciones grandes terminan más tarde, pero nunca bloquean una petición. Una debilidad conocida es que un mensaje reentregado puede incrementar dos veces un contador por usuario (`backend/src/handlers/analysis-worker.ts:126-129`).
+
+**Los objetivos como lente, no como nueva puntuación.** Un objetivo de aprendizaje se expande en palabras clave con una llamada a Bedrock, y después `recommendForGoal` ordena los documentos del propio usuario a partir de metadatos almacenados. Un Skip general puede pasar a Read para un objetivo, con la razón visible, y no cambia ninguna puntuación almacenada. Los enlaces archivados y los que el usuario marcó como conocidos nunca vuelven (`shared/src/focus.ts:180`, `shared/src/focus.ts:270`, `docs/v2-roadmap.md:16`). La alternativa de puntuar de nuevo cada documento por objetivo con el modelo costaría una llamada por documento y objetivo. El compromiso es una coincidencia por palabras clave con fallos conocidos (ver sección 8). Conviene revisarlo cuando exista un conjunto de referencia por objetivo. Un chat sobre la biblioteca, «Ask Read Worthy», se diseñó y se decidió no construirlo, porque las pantallas de objetivos, planes y temas ya responden a las preguntas que recibiría (`docs/v2-roadmap.md:18-40`).
+
+**Una Lambda por dominio, cuatro tablas y sin base de datos vectorial.** Los handlers despachan por método y ruta dentro de un único fichero por dominio. Los recuentos de la biblioteca salen de un ítem agregado atómico, así que no dependen de la paginación (`backend/src/handlers/documents.ts:58-64`). La novedad semántica mediante embeddings se aplazó tras `EMBEDDINGS_ENABLED`, que está desactivado (`infra/cdk/lib/api-stack.ts:356`). El compromiso es comparar los conceptos previos por cadenas. Conviene revisarlo si los usuarios acumulan miles de documentos.
+
+**Application inference profile para atribuir costes.** Las llamadas a Bedrock pasan por un application inference profile para poder separar el gasto por etiquetas de proyecto y entorno en Cost Explorer (`infra/cdk/lib/bedrock-profile.ts:19-27`, `infra/cdk/lib/api-stack.ts:218-224`). Se crea con un custom resource porque el tipo de recurso de CloudFormation no está disponible en `eu-south-2`.
+
+**Registro público sin verificación previa de correo.** Autoconfirmar las cuentas reduce la fricción, pero quita la verificación del correo como barrera (`backend/src/handlers/pre-signup.ts:9-19`). Las protecciones son el límite diario y el límite de la ruta. [inference]
+
+## 6. Ingeniería y operación
+
+**Entrega.** Un único workflow de GitHub Actions ejecuta Lint, Tests y Build en las pull requests y en los push a `main`, y despliega a producción solo desde `main` o con un lanzamiento manual sobre `main`. El camino de `develop` y `test` existe en el workflow, pero el entorno de test no está en uso (`.github/workflows/pipeline.yml:3-8`, `.github/workflows/pipeline.yml:163-166`). El despliegue se autentica en AWS con OIDC y ejecuta `scripts/deploy.sh`, que omite los stacks cuyas entradas no han cambiado (`.github/workflows/pipeline.yml:192-203`, `scripts/deploy.sh:11`). Toda la infraestructura es CDK y los stacks se etiquetan por tipo (`infra/cdk/bin/app.ts:45`).
+
+**Tests.** Hay tests de Jest en el backend y de Vitest en el frontend (`.github/workflows/pipeline.yml:54-74`). Los tests basados en propiedades con fast-check cubren el scoring, la canonicalización de URL, los ciclos de ida y vuelta de documentos y la conservación de los contadores del worker (`backend/src/__tests__/scoring.property.test.ts`, `backend/src/__tests__/url.property.test.ts`, `backend/src/__tests__/worker.counters.property.test.ts`). Las funciones de la versión 2.0 tienen sus propios tests de objetivos, temas y planes, exportación a Markdown y permisos de mutación de documentos (`backend/src/__tests__/focus.test.ts`, `backend/src/__tests__/topics-plans.test.ts`, `backend/src/__tests__/markdown-export.test.ts`, `backend/src/__tests__/documents.mutations.permissions.test.ts`, `frontend/src/pages/app/ExploreAndPlans.test.tsx`). Un conjunto de casos de referencia de recomendaciones se ejecuta en CI contra el scorer determinista, y los mismos casos pueden ejecutarse contra Bedrock bajo demanda con `npm run eval:recommendations` (`backend/src/__tests__/recommendation-quality.test.ts:9`, `backend/package.json:11`). La ejecución contra Bedrock es manual y no forma parte de CI.
+
+**Controles locales.** Un hook de pre-push ejecuta `npm run validate` (build de shared, lint, lint de CSS, typecheck, comprobación de formato y tests) sobre los commits que se suben, en un worktree temporal cuando el árbol de trabajo tiene cambios locales (`.husky/pre-push:3`, `package.json:32`).
+
+**Resiliencia.** El cliente de Bedrock reintenta los errores de throttling y los transitorios hasta 5 veces con backoff exponencial y jitter completo (`backend/src/lib/bedrock-converse.ts:20-30`, `backend/src/lib/bedrock-converse.ts:70-76`). Las descargas de página expiran a los 15 segundos y degradan a metadatos (`backend/src/lib/retrieve.ts:14`).
+
+**Observabilidad.** Las Lambdas tienen trazado activo con X-Ray (`infra/cdk/lib/api-stack.ts:165`). El repositorio no define paneles, alarmas ni runbooks propios. La monitorización es central: el proyecto de observabilidad, aparte, incluye las Lambdas de esta app por el prefijo de nombre `read-worthy-`.
+
+**Sin automatizar.** El SSM SecureString que guarda los tokens de repositorio privado por usuario se crea a mano una vez (`infra/cdk/lib/api-stack.ts:100-107`). El rollback consiste en redesplegar un commit anterior. El repositorio no incluye automatización de rollback.
+
+## 7. Costes y uso
+
+**No se ha accedido a la facturación, a Cost Explorer ni a la analítica de uso para este case study. Aquí no se indica ninguna cifra de coste ni de uso.**
+
+El código muestra qué impulsa el coste:
+
+- Bedrock es el coste variable: por documento analizado hay una llamada de extracción, una de scoring y una de explicación, con reintentos. Los objetivos añaden una llamada pequeña por objetivo creado o editado, y organizar temas añade una llamada por petición. Las recomendaciones por objetivo, los planes y la exportación a Markdown son deterministas y no cuestan llamadas al modelo (`docs/v2-roadmap.md:7-13`) (`backend/src/handlers/analysis-worker.ts:184`, `backend/src/handlers/analysis-worker.ts:236`). El modelo es Amazon Nova 2 Lite mediante un inference profile global (`infra/cdk/lib/api-stack.ts:36`).
+- Todo lo demás es de pago por petición: DynamoDB bajo demanda, Lambda en ARM64, SQS, S3 y CloudFront (`infra/cdk/lib/storage-stack.ts:26-30`).
+- Las protecciones que acotan el gasto: 100 URL nuevas por usuario y día, 500 URL por lote, concurrencia reservada de 5 en el worker, un límite de 50 peticiones por segundo en la API y un id de documento que deduplica (`shared/src/constants.ts:16`, `backend/src/handlers/imports.ts:42`, `infra/cdk/lib/api-stack.ts:149-151`, `shared/src/url.ts:60-67`).
+- El gasto de Bedrock se puede atribuir por etiquetas gracias al application inference profile, pero solo para el uso posterior a su despliegue (`infra/cdk/lib/bedrock-profile.ts:19-27`).
+
+La app alojada se describe como gratuita con límite diario y financiada por su propietario, mientras que una copia autoalojada se ejecuta con la factura de AWS de quien la instala (`INSTALL.md:8`). El coste mensual real y las cifras de usuarios deben salir de Cost Explorer y de la analítica cuando el propietario los comparta.
+
+## 8. Retos y lecciones aprendidas
+
+Cada punto siguiente consta en comentarios del código o en tests, no está reconstruido de memoria.
+
+- **Acceso al modelo en `eu-south-2`.** El id de modelo Nova bajo demanda devuelve un error de validación en esa región. Solo funciona un inference profile, y se eligió el perfil global en lugar del de la UE para que AWS pueda enrutar a la región menos cargada (`infra/cdk/lib/api-stack.ts:25-36`).
+- **IAM para perfiles entre regiones.** Una lista fija de regiones de la UE omitía una a la que enruta el perfil y provocó errores de acceso denegado, así que la política usa comodines de región acotados a un único modelo (`infra/cdk/lib/api-stack.ts:189-216`).
+- **Soporte ausente en CloudFormation.** El tipo de recurso del application inference profile no existe en `eu-south-2`, así que se crea mediante la API de Bedrock en un custom resource (`infra/cdk/lib/bedrock-profile.ts:24-27`).
+- **Contadores ante reentregas.** El worker conserva el total entre estados, pero un redrive tras una escritura correcta puede incrementar dos veces un contador, y corregirlo cambiaría el modelo de escritura en el que se apoya el test de propiedades. El equipo lo documentó en lugar de arriesgar el cambio (`backend/src/handlers/analysis-worker.ts:119-130`).
+- **La coincidencia por palabras clave necesitó medirse sobre una biblioteca real.** El repositorio registra una comprobación de la coincidencia por objetivo sobre la biblioteca del propio propietario, de 32 enlaces, que encontró dos defectos: una sola palabra clave expandida y genérica, como «architecture», coincidía con enlaces sin relación, y la palabra corta «AI» coincidía con casi toda la biblioteca. La corrección exige dos coincidencias que concuerden cuando ninguna palabra del objetivo aparece, da menos peso a las palabras muy cortas y mantiene en el plan los elementos con una relevancia de al menos 40. La muestra es pequeña y de un solo usuario (`docs/v2-roadmap.md:50-60`, `shared/src/plans.ts:30`).
+- **Que los tests pasen no es calidad.** Los tests unitarios demuestran los caminos de código, así que un conjunto de referencia aparte comprueba si los veredictos son útiles, incluido que el contenido novedoso pero irrelevante se descarta en lugar de hojearse (`backend/src/__tests__/recommendation-quality.test.ts:39-45`).
+
+Lo que no se hizo: el repositorio no tiene prueba de carga, medición de costes ni registro de incidentes en producción, así que no se informa de ninguno.
+
+## 9. Evolución y hoja de ruta
+
+Lo entregado, según el historial de Git (no según telemetría de producción): el primer commit es del 30 de septiembre de 2026, la versión 1.0.0 se etiquetó el 5 de octubre de 2026 y la 1.3.0 el 2 de diciembre de 2026. Los commits por mes son 27 en octubre, 16 en noviembre y 55 en diciembre hasta el día 10. La extensión de navegador (3 de octubre), el servidor MCP y el Kiro Power (4 de octubre), el resumen semanal por correo (25 de octubre), la cola de importaciones aplazadas (29 de octubre) y la atribución de costes de Bedrock (14 de noviembre) tienen cada uno su commit. La versión 1.3.0 añadió la herramienta MCP `organize_document` y un resumen por correo rediseñado (commits `b483fea` y `4d0ec6b`).
+
+Tras la etiqueta 1.3.0, el 9 y el 10 de diciembre llegó el trabajo de la versión 2.0, que está en `main` y sin etiquetar: objetivos de aprendizaje en la página For you (`9b40bcf`), acciones rápidas, edición de temas, Explore topics y planes de lectura (`bd64e74`), exportación a Markdown y una coincidencia por objetivo más estricta basada en mediciones sobre una biblioteca real (`b5b8d1d`), y una segunda ronda de cambios de coincidencia y agrupación de temas (`69650b7`, `2115efe`). Añadió cuatro Lambdas y cinco herramientas MCP (`infra/cdk/lib/api-stack.ts:285-333`, `mcp-server/src/tools.ts:468-530`).
+
+Planificado o aplazado, según consta en el repositorio: el backlog ordenado de la hoja de ruta incluye un conjunto de referencia por objetivo, sugerencias de fusión de temas, más peso para las etiquetas y correcciones de temas del usuario, dependencias entre elementos del plan a partir de requisitos explícitos, el chat Ask Read Worthy y una descarga en zip o sincronización con un vault para la exportación a Markdown. La novedad semántica con embeddings sigue tras `EMBEDDINGS_ENABLED`, desactivado (`docs/v2-roadmap.md:62-69`, `infra/cdk/lib/api-stack.ts:356`). Son intenciones, no compromisos. Las recomendaciones de esta revisión están en la auditoría interna, no en este informe.
+
+## 10. Recursos
+
+- Aplicación: [read.playingaws.com](https://read.playingaws.com)
+- Repositorio: [github.com/alazaroc/read-worthy](https://github.com/alazaroc/read-worthy)
+- Guía de autoalojamiento: [INSTALL.md](https://github.com/alazaroc/read-worthy/blob/main/INSTALL.md)
+- Servidor MCP y Kiro Power: [docs/mcp.md](https://github.com/alazaroc/read-worthy/blob/main/docs/mcp.md)
+- Releases: [github.com/alazaroc/read-worthy/releases](https://github.com/alazaroc/read-worthy/releases)

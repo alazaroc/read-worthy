@@ -1,0 +1,50 @@
+{
+  "status": "warnings",
+  "projectId": "read-worthy",
+  "catalog": {
+    "checked": true,
+    "found": true,
+    "origin": "manual"
+  },
+  "findings": [
+    {
+      "severity": "info",
+      "field": "catalog",
+      "message": "Catalog entry found (manual). Its editorial data is kept; the repository only adds technical content."
+    },
+    {
+      "severity": "warning",
+      "field": "technologies",
+      "message": "Technology lists differ.",
+      "catalogOnly": [
+        "lambda",
+        "dynamodb",
+        "sqs",
+        "s3",
+        "cloudfront",
+        "api gateway",
+        "cognito",
+        "bedrock nova"
+      ],
+      "repositoryOnly": [
+        "aws lambda",
+        "amazon api gateway",
+        "amazon dynamodb",
+        "amazon sqs",
+        "amazon s3",
+        "amazon cloudfront",
+        "amazon cognito",
+        "amazon bedrock",
+        "amazon eventbridge",
+        "amazon ses"
+      ]
+    },
+    {
+      "severity": "warning",
+      "field": "started",
+      "message": "Start date differs.",
+      "catalog": "Oct 2026",
+      "repository": "2026-09-30"
+    }
+  ]
+}

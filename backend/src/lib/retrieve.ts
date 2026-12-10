@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio';
 import type { DocMetadata } from '@app/shared';
+import { BlockedUrlError, safeFetch } from './safe-fetch.js';
 
 // Result of attempting to retrieve + extract readable content for a URL.
 export interface RetrieveResult {
@@ -440,7 +441,7 @@ export async function retrieveReadable(url: string): Promise<RetrieveResult> {
   timer.unref?.();
 
   try {
-    const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
+    const res = await safeFetch(url, { signal: ctrl.signal });
 
     if (!res.ok) {
       return { metadata: domainOnly(url), degraded: true, reason: `http_${res.status}` };
@@ -465,7 +466,11 @@ export async function retrieveReadable(url: string): Promise<RetrieveResult> {
     return {
       metadata: domainOnly(url),
       degraded: true,
-      reason: isAbortError(err) ? 'timeout' : 'fetch_failed',
+      reason: isAbortError(err)
+        ? 'timeout'
+        : err instanceof BlockedUrlError
+          ? 'blocked_url'
+          : 'fetch_failed',
     };
   } finally {
     clearTimeout(timer);

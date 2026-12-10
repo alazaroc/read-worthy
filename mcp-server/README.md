@@ -10,14 +10,20 @@ maps to one endpoint.
 - **Runtime:** TypeScript, Node 26 ESM
 - **Entry:** `dist/index.js` (built from `src/index.ts`)
 
-## Four tools
+## Ten tools
 
-| Tool                   | What it does                                                    | Endpoint                  |
-| ---------------------- | --------------------------------------------------------------- | ------------------------- |
-| `submit_urls`          | Send 1–500 URLs to the inbox for async analysis                 | `POST /imports`           |
-| `list_recommendations` | List analyzed docs with state (Read/Skim/Skip), Priority, title | `GET /documents[?state=]` |
-| `explain_document`     | Fetch one doc's full LLM explanation, scores, and state         | `GET /documents/{id}`     |
-| `organize_document`    | Archive/unarchive, star, add or remove labels (never deletes)   | `PATCH /documents/{id}`   |
+| Tool                             | What it does                                                    | Endpoint                                 |
+| -------------------------------- | --------------------------------------------------------------- | ---------------------------------------- |
+| `submit_urls`                    | Send 1–500 URLs to the inbox for async analysis                 | `POST /imports`                          |
+| `list_recommendations`           | List analyzed docs with state (Read/Skim/Skip), Priority, title | `GET /documents[?state=]`                |
+| `explain_document`               | Fetch one doc's full LLM explanation, scores, and state         | `GET /documents/{id}`                    |
+| `organize_document`              | Archive/unarchive, star, add or remove labels (never deletes)   | `PATCH /documents/{id}`                  |
+| `list_topics`                    | List topics with counts per recommendation and minutes left     | `GET /topics`                            |
+| `set_current_focus`              | Set the current learning goal, or clear it                      | `POST /focus/goals`, `PUT /focus/active` |
+| `get_contextual_recommendations` | Re-rank saved links for a goal, with the reason                 | `GET /focus/recommendations`             |
+| `create_reading_plan`            | Build and save an ordered reading plan for a goal               | `POST /plans`                            |
+| `get_reading_plan`               | Fetch a saved plan with progress and a stale flag               | `GET /plans/{id}`                        |
+| `export_markdown`                | Export links as Markdown notes for Obsidian or Basic Memory     | `GET /export/markdown`                   |
 
 Google accounts (no app password): `node mcp-server/dist/login.js --from-browser`.
 

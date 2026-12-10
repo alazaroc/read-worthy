@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MCP Contract Guard
 //
-// Asserts the Read Worthy MCP server still exposes EXACTLY the four
+// Asserts the Read Worthy MCP server still exposes EXACTLY the ten
 // expected tools, each with a valid (object) input schema. Run on PostFileSave
 // of the mcp-server source as a contract-regression guard (hook #4).
 //
@@ -15,7 +15,18 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
-const EXPECTED = ['explain_document', 'list_recommendations', 'organize_document', 'submit_urls'];
+const EXPECTED = [
+  'create_reading_plan',
+  'explain_document',
+  'export_markdown',
+  'get_contextual_recommendations',
+  'get_reading_plan',
+  'list_recommendations',
+  'list_topics',
+  'organize_document',
+  'set_current_focus',
+  'submit_urls',
+];
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..', '..');

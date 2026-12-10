@@ -23,6 +23,7 @@ import { retrieveReadable } from '../lib/retrieve.js';
 import { getUserToken } from '../lib/profile-tokens.js';
 import { toRawGitHubUrl } from '../lib/github-url.js';
 import { bedrockExtract, bedrockExplain, bedrockScore } from '../lib/bedrock.js';
+import { safeFetch } from '../lib/safe-fetch.js';
 import { now } from '../lib/ids.js';
 
 /**
@@ -443,7 +444,7 @@ async function fetchProfileSource(url: string, token?: string): Promise<string |
   try {
     const headers: Record<string, string> = {};
     if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow', headers });
+    const res = await safeFetch(url, { signal: ctrl.signal, headers });
     if (!res.ok) return undefined;
     const raw = (await res.text()).trim();
     return raw ? raw.slice(0, PROFILE_FETCH_MAX_CHARS) : undefined;
