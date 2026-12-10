@@ -532,6 +532,19 @@ export const TOOL_DEFINITIONS = [
 
 export type ToolName = (typeof TOOL_DEFINITIONS)[number]['name'];
 
+/**
+ * Tools that only read. Clients such as ChatGPT ask for confirmation on any tool not marked
+ * read-only. `get_contextual_recommendations` is left out on purpose: giving it a new goal
+ * makes that goal the active one.
+ */
+const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
+  'list_recommendations',
+  'explain_document',
+  'list_topics',
+  'get_reading_plan',
+  'export_markdown',
+]);
+
 /** Wrap a handler so any thrown error becomes a readable MCP tool error. */
 function safe<A>(fn: (client: KizApiClient, args: A) => Promise<ToolResult>, client: KizApiClient) {
   return async (args: A): Promise<ToolResult> => {
@@ -553,6 +566,13 @@ export function registerTools(server: McpServer, client: KizApiClient): void {
         title: def.title,
         description: def.description,
         inputSchema: def.inputSchema,
+        annotations: {
+          readOnlyHint: READ_ONLY_TOOLS.has(def.name),
+          // Nothing deletes: archiving and labels are reversible.
+          destructiveHint: false,
+          // Only submit_urls reaches outside the user's own data (the backend fetches the pages).
+          openWorldHint: def.name === 'submit_urls',
+        },
       },
       // The SDK validates args against inputSchema before calling us; the cast
       // keeps the shared handler signatures while satisfying each tool's shape.

@@ -2,7 +2,7 @@
 schemaVersion: '1.0'
 id: 'read-worthy'
 slug: 'read-worthy'
-reviewStatus: 'in-review'
+reviewStatus: 'approved'
 lastReviewedAt: '2026-12-10'
 ---
 
@@ -75,7 +75,7 @@ Trust boundaries are simple. Every API route is behind the JWT authorizer, each 
 
 **Delivery.** One GitHub Actions workflow runs Lint, Tests and Build on pull requests and on pushes to `main`, and deploys to production only from `main` or a manual dispatch on `main`. The `develop` and `test` path exists in the workflow, but the test environment is not in use (`.github/workflows/pipeline.yml:3-8`, `.github/workflows/pipeline.yml:163-166`). Deployment authenticates to AWS with OIDC and runs `scripts/deploy.sh`, which skips stacks whose inputs have not changed (`.github/workflows/pipeline.yml:192-203`, `scripts/deploy.sh:11`). All infrastructure is CDK, and stacks are tagged by type (`infra/cdk/bin/app.ts:45`).
 
-**Tests.** Jest tests cover the backend and Vitest tests cover the frontend (`.github/workflows/pipeline.yml:54-74`). Property-based tests with fast-check cover scoring, URL canonicalization, document round-trips and the worker's counter conservation (`backend/src/__tests__/scoring.property.test.ts`, `backend/src/__tests__/url.property.test.ts`, `backend/src/__tests__/worker.counters.property.test.ts`). The 2.0 features have their own tests for goals, topics and plans, Markdown export and document-mutation permissions (`backend/src/__tests__/focus.test.ts`, `backend/src/__tests__/topics-plans.test.ts`, `backend/src/__tests__/markdown-export.test.ts`, `backend/src/__tests__/documents.mutations.permissions.test.ts`, `frontend/src/pages/app/ExploreAndPlans.test.tsx`). A golden set of recommendation cases runs against the deterministic scorer in CI, and the same cases can be run against Bedrock on demand with `npm run eval:recommendations` (`backend/src/__tests__/recommendation-quality.test.ts:9`, `backend/package.json:11`). The Bedrock run is manual and not part of CI.
+**Tests.** Jest tests cover the backend and Vitest tests cover the frontend (`.github/workflows/pipeline.yml:54-74`). Property-based tests with fast-check cover scoring, URL canonicalization, document round-trips and the worker's counter conservation (`backend/src/__tests__/scoring.property.test.ts`, `backend/src/__tests__/url.property.test.ts`, `backend/src/__tests__/worker.counters.property.test.ts`). The learning-goals features have their own tests for goals, topics and plans, Markdown export and document-mutation permissions (`backend/src/__tests__/focus.test.ts`, `backend/src/__tests__/topics-plans.test.ts`, `backend/src/__tests__/markdown-export.test.ts`, `backend/src/__tests__/documents.mutations.permissions.test.ts`, `frontend/src/pages/app/ExploreAndPlans.test.tsx`). A golden set of recommendation cases runs against the deterministic scorer in CI, and the same cases can be run against Bedrock on demand with `npm run eval:recommendations` (`backend/src/__tests__/recommendation-quality.test.ts:9`, `backend/package.json:11`). The Bedrock run is manual and not part of CI.
 
 **Local gates.** A pre-push hook runs `npm run validate` (build of shared, lint, CSS lint, typecheck, format check and tests) against the commits being pushed, in a temporary worktree when the working tree has local changes (`.husky/pre-push:3`, `package.json:32`).
 
@@ -87,16 +87,28 @@ Trust boundaries are simple. Every API route is behind the JWT authorizer, each 
 
 ## 7. Costs & Usage
 
-**Billing, Cost Explorer and usage analytics were not accessed for this case study. No cost or usage figure is stated here.**
+**Costs come from AWS Cost Explorer, read-only, queried on 10 December 2026 with the owner's permission [owner-confirmed: 2026-12-10]. Usage analytics were not accessed, so no usage figure is stated.**
+
+The figures cover the resources tagged `project=read-worthy`, as unblended cost before credits, in USD:
+
+| Period                            | Cost                |
+| --------------------------------- | ------------------- |
+| October 2026                      | $0.12               |
+| November 2026                     | $0.45               |
+| 1 to 9 December 2026              | $0.04 (provisional) |
+| Total, 30 September to 9 December | $0.61               |
+
+By service over the same period: Secrets Manager $0.51, SQS $0.07, DynamoDB $0.02 and Bedrock $0.01. API Gateway and S3 are under $0.01 each, and Lambda, CloudFront and Cognito round to $0.00. The largest line is a Secrets Manager secret that held the private-repository tokens until a CloudFormation deployment replaced it with an SSM parameter on 2 December 2026. It no longer exists (`infra/cdk/lib/api-stack.ts:100-107`).
+
+Three limits apply. Anything without the project tag is not included. Bedrock spend is attributed to the project only since 14 November 2026, when the application inference profile was deployed, so earlier model use is not separated (`infra/cdk/lib/bedrock-profile.ts:19-27`). The period is one app at low use, so the totals should not be extrapolated.
 
 The code shows what drives cost:
 
-- Bedrock is the variable cost: per analysed document there is one extraction call, one scoring call and one explanation call, with retries. Goals add one small call per created or edited goal and topic organizing adds one call per request. Recommendations for a goal, plans and the Markdown export are deterministic and cost nothing in model calls (`docs/v2-roadmap.md:7-13`) (`backend/src/handlers/analysis-worker.ts:184`, `backend/src/handlers/analysis-worker.ts:236`). The model is Amazon Nova 2 Lite through a global inference profile (`infra/cdk/lib/api-stack.ts:36`).
+- Bedrock is the variable cost: per analysed document there is one extraction call, one scoring call and one explanation call, with retries. Goals add one small call per created or edited goal and topic organizing adds one call per request. Recommendations for a goal, plans and the Markdown export are deterministic and make no model calls (`docs/v2-roadmap.md:7-13`, `backend/src/handlers/analysis-worker.ts:184`, `backend/src/handlers/analysis-worker.ts:236`). The model is Amazon Nova 2 Lite through a global inference profile (`infra/cdk/lib/api-stack.ts:36`).
 - Everything else is pay-per-request: DynamoDB on demand, Lambda on ARM64, SQS, S3 and CloudFront (`infra/cdk/lib/storage-stack.ts:26-30`).
 - Guardrails that bound spend: 100 new URLs per user per day, 500 URLs per batch, reserved worker concurrency of 5, an API throttle of 50 requests per second and a deduplicating document id (`shared/src/constants.ts:16`, `backend/src/handlers/imports.ts:42`, `infra/cdk/lib/api-stack.ts:149-151`, `shared/src/url.ts:60-67`).
-- Bedrock spend is attributable by tag through the application inference profile, but only for usage after it was deployed (`infra/cdk/lib/bedrock-profile.ts:19-27`).
 
-The hosted app is described as free with a daily limit, funded by its owner, while a self-hosted copy runs on the installer's own AWS bill (`INSTALL.md:8`). Real monthly cost and user numbers should come from Cost Explorer and analytics once the owner shares them.
+The hosted app is described as free with a daily limit, funded by its owner, while a self-hosted copy runs on the installer's own AWS bill (`INSTALL.md:8`).
 
 ## 8. Challenges & Lessons Learned
 
@@ -115,7 +127,7 @@ What was not done: the repository has no load test, no cost measurement and no p
 
 Shipped, from the Git history (not from production telemetry): the first commit is dated 30 September 2026, version 1.0.0 is tagged on 5 October 2026 and version 1.3.0 on 2 December 2026. Commits per month are 27 in October, 16 in November and 55 in December up to the 10th. The browser extension (3 October), the MCP server and Kiro Power (4 October), the weekly email digest (25 October), the deferred-import queue (29 October) and Bedrock cost attribution (14 November) each have their own commit. Version 1.3.0 added the `organize_document` MCP tool and a reworked digest (commits `b483fea` and `4d0ec6b`).
 
-After the 1.3.0 tag, 9 and 10 December brought the 2.0 work, which is on `main` and not tagged: learning goals on the For you page (`9b40bcf`), quick actions, topic editing, Explore topics and reading plans (`bd64e74`), Markdown export and stricter goal matching based on real-library measurements (`b5b8d1d`), and a second round of matching and topic-grouping changes (`69650b7`, `2115efe`). It added four Lambdas and five MCP tools (`infra/cdk/lib/api-stack.ts:285-333`, `mcp-server/src/tools.ts:468-530`).
+After the 1.3.0 tag, 9 and 10 December brought the learning-goals work, called 2.0 in the roadmap document, which is on `main` and not tagged: learning goals on the For you page (`9b40bcf`), quick actions, topic editing, Explore topics and reading plans (`bd64e74`), Markdown export and stricter goal matching based on real-library measurements (`b5b8d1d`), and a second round of matching and topic-grouping changes (`69650b7`, `2115efe`). It added four Lambdas and five MCP tools (`infra/cdk/lib/api-stack.ts:285-333`, `mcp-server/src/tools.ts:468-530`).
 
 Planned or deferred, as recorded in the repository: the ordered backlog in the roadmap lists a golden set per goal, suggested topic merges, more weight for the user's own labels and topic corrections, plan dependencies from explicit prerequisite claims, the Ask Read Worthy chat and a zip download or vault sync for the Markdown export. Semantic novelty with embeddings remains behind `EMBEDDINGS_ENABLED`, which is off (`docs/v2-roadmap.md:62-69`, `infra/cdk/lib/api-stack.ts:356`). These are intentions, not commitments. Recommendations from this review are listed in the internal audit, not in this report.
 

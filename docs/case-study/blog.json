@@ -265,11 +265,84 @@
     },
     "costsAndOperations": {
       "costs": {
-        "status": "not-measured",
+        "status": "measured",
         "summary": {
-          "en": "Billing and usage were not reviewed for this case study, so no figure is shown. Model calls are the variable cost; the other services are pay per request.",
-          "es": "No se revisaron la facturación ni el uso para este case study, así que no se muestra ninguna cifra. Las llamadas al modelo son el coste variable; el resto de servicios es de pago por petición."
-        }
+          "en": "AWS Cost Explorer, resources tagged with the project, before credits: $0.61 in total, almost all of it a secrets store that was replaced by SSM Parameter Store. Usage was not reviewed.",
+          "es": "AWS Cost Explorer, recursos con la etiqueta del proyecto, antes de créditos: $0.61 en total, casi todo de un almacén de secretos que se sustituyó por SSM Parameter Store. No se revisó el uso."
+        },
+        "period": "2026-09-30 to 2026-12-09",
+        "metrics": [
+          {
+            "id": "total-tagged-cost",
+            "label": {
+              "en": "Total tagged cost, 30 Sep to 9 Dec 2026",
+              "es": "Coste total etiquetado, 30 sep a 9 dic 2026"
+            },
+            "value": "$0.61",
+            "unit": "USD",
+            "kind": "observed",
+            "evidence": {
+              "type": "billing",
+              "period": "2026-09-30 to 2026-12-09"
+            }
+          },
+          {
+            "id": "october-cost",
+            "label": {
+              "en": "October 2026",
+              "es": "Octubre de 2026"
+            },
+            "value": "$0.12",
+            "unit": "USD",
+            "kind": "observed",
+            "evidence": {
+              "type": "billing",
+              "period": "2026-10"
+            }
+          },
+          {
+            "id": "november-cost",
+            "label": {
+              "en": "November 2026",
+              "es": "Noviembre de 2026"
+            },
+            "value": "$0.45",
+            "unit": "USD",
+            "kind": "observed",
+            "evidence": {
+              "type": "billing",
+              "period": "2026-11"
+            }
+          },
+          {
+            "id": "december-cost",
+            "label": {
+              "en": "1 to 9 December 2026, provisional",
+              "es": "1 a 9 de diciembre de 2026, provisional"
+            },
+            "value": "$0.04",
+            "unit": "USD",
+            "kind": "observed",
+            "evidence": {
+              "type": "billing",
+              "period": "2026-12-01 to 2026-12-09"
+            }
+          },
+          {
+            "id": "bedrock-cost",
+            "label": {
+              "en": "Bedrock, attributed since 14 Nov",
+              "es": "Bedrock, atribuido desde el 14 nov"
+            },
+            "value": "$0.01",
+            "unit": "USD",
+            "kind": "observed",
+            "evidence": {
+              "type": "billing",
+              "period": "2026-11-14 to 2026-12-09"
+            }
+          }
+        ]
       },
       "operations": [
         {
@@ -431,28 +504,6 @@
           "summary": {
             "en": "Goals on the For you page, topic exploration, reading plans and Markdown export arrive after the 1.3.0 tag.",
             "es": "Objetivos en la página For you, exploración de temas, planes de lectura y exportación a Markdown llegan después de la etiqueta 1.3.0."
-          }
-        }
-      ]
-    },
-    "technicalDeepDive": {
-      "showFullReport": true,
-      "links": [
-        {
-          "id": "decision-scoring",
-          "kind": "decision",
-          "ref": "0001",
-          "label": {
-            "en": "Why the model does not decide",
-            "es": "Por qué el modelo no decide"
-          }
-        },
-        {
-          "id": "source-repository",
-          "kind": "repository",
-          "label": {
-            "en": "Source code",
-            "es": "Código fuente"
           }
         }
       ]

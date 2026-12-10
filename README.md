@@ -71,7 +71,7 @@ Details, costs and what is not built yet: [docs/v2-roadmap.md](docs/v2-roadmap.m
 
 ## Use it from an agent (MCP)
 
-Read Worthy speaks [MCP](docs/mcp.md), so any agent (Kiro, Claude Desktop…) can use it: _"add these links to my inbox"_, _"what should I read?"_, _"why is this one a skip?"_, _"archive the old ones I confirm"_, _"what should I read first to learn MCP?"_. A custom MCP server exposes ten tools: `submit_urls`, `list_recommendations`, `explain_document` and `organize_document`, plus `list_topics`, `set_current_focus`, `get_contextual_recommendations`, `create_reading_plan`, `get_reading_plan` and `export_markdown`. A [Kiro Power](power/) packages it so an agent can connect with no access to this repo.
+Read Worthy speaks [MCP](docs/mcp.md), so any agent (Kiro, Claude Desktop…) can use it: _"add these links to my inbox"_, _"what should I read?"_, _"why is this one a skip?"_, _"archive the old ones I confirm"_, _"what should I read first to learn MCP?"_. A custom MCP server exposes ten tools: `submit_urls`, `list_recommendations`, `explain_document` and `organize_document`, plus `list_topics`, `set_current_focus`, `get_contextual_recommendations`, `create_reading_plan`, `get_reading_plan` and `export_markdown`. It runs locally over stdio (Kiro, Claude Desktop) or as a **remote endpoint** that ChatGPT, Claude Code and Kiro connect to with just the URL and a sign-in, nothing to install. A [Kiro Power](power/) packages the local one so an agent can connect with no access to this repo. Setup for each client: [docs/mcp.md](docs/mcp.md).
 
 ## Save a page while you browse
 

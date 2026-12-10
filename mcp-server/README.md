@@ -5,7 +5,7 @@ Claude Desktop, ChatGPT, Cursor…) use Read Worthy. It is a **thin
 client** of the deployed HTTP API — it scores nothing locally; each tool call
 maps to one endpoint.
 
-- **Transport:** `stdio`
+- **Transport:** `stdio` (this package), plus a remote Streamable HTTP endpoint (`src/remote.ts`, deployed with the API at `/mcp`) for ChatGPT, Claude Code and Kiro: connect them with the URL only, see [docs/mcp.md](../docs/mcp.md)
 - **SDK:** [`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol/typescript-sdk)
 - **Runtime:** TypeScript, Node 26 ESM
 - **Entry:** `dist/index.js` (built from `src/index.ts`)

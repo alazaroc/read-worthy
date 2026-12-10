@@ -1,13 +1,13 @@
 ---
 schemaVersion: '1.0'
 id: 'read-worthy'
-reviewStatus: 'in-review'
-reviewer: null
-reviewedAt: null
-approvedVisibility: null
-contentHash: null
-sourceHash: null
-sourceCommit: null
+reviewStatus: 'approved'
+reviewer: 'Alejandro Lázaro'
+reviewedAt: '2026-12-10'
+approvedVisibility: 'public'
+contentHash: 'sha256:b755a5bfb5ae8e7a40bd668317bba6d57cdd8248947e82a28048c672e9b6125e'
+sourceHash: 'sha256:9a484bb099aac649910c4076896e20be43ed7fe3d338ab804a444470a6875ced'
+sourceCommit: 'f2cdc43243c9de8673c80d2518c6f4f437decf00'
 ---
 
 # Revisión interna del Project Case Study
@@ -68,3 +68,13 @@ Discrepancias con el catálogo, sin resolver y sin tocar la ficha manual:
 4. La descripción de la ficha no menciona objetivos, planes ni exportación; solo se añadió un highlight.
 
 Pendiente fuera del contenido: `_layouts/project.html` del blog aún no lee `_data/case_study_blocks.json`; las tarjetas salen de las secciones del informe. La página `/case-studies/read-worthy/` en producción devuelve 404 (no publicada), así que no se añade el enlace «Behind the Build» en la app. Propuesta preparada, sin aplicar: en `frontend/src/components/Footer.tsx`, junto al enlace de GitHub, un enlace discreto «Behind the Build» a la URL real cuando exista.
+
+## Cierre de la revisión del 2026-12-10 (aprobada por Alejandro Lázaro)
+
+Costes: se consultó AWS Cost Explorer en solo lectura con permiso explícito del propietario (cuenta `webs`, etiqueta `project=read-worthy`, coste sin mezclar antes de créditos). Total 0,61 USD del 30-sep al 9-dic; la partida mayor fue un secreto de Secrets Manager sustituido por SSM el 2-dic (fecha tomada de CloudTrail). No se accedió a analítica de uso. Atribución de Bedrock solo desde el 14-nov.
+
+Discrepancias del catálogo resueltas en `_data/projects_{en,es}.yml`: inicio a «Sep 2026» (primer commit del 30-sep), EventBridge y SES añadidos a las tecnologías, descripción ampliada con objetivos, planes y exportación. Nombres de tecnologías del `project.yaml` alineados con el catálogo. Quedan pendientes las capturas de la versión 2.0 (el catálogo conserva las 4 anteriores).
+
+La sección «Full technical report» no se muestra: se omite el bloque `technicalDeepDive` de `blog.json`.
+
+Versión: `package.json` raíz y etiqueta `v1.3.0`; el documento de hoja de ruta llama «2.0» al trabajo posterior. El informe lo describe como «llamado 2.0 en el documento de hoja de ruta» hasta que se decida la versión.

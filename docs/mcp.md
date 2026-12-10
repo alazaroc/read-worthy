@@ -453,9 +453,20 @@ data. Nothing is installed or built on your machine, and no id or token is copie
 A client only needs the URL. It registers itself, opens the Cognito sign-in page (email
 and password, or Google) and stores its own token:
 
-- **ChatGPT** (web, on a plan that allows custom MCP connectors): Settings → Apps →
-  Advanced → enable Developer mode → create a custom MCP server, URL `<api-url>/mcp`,
-  authentication OAuth. Leave the client fields empty.
+- **ChatGPT** (web; custom MCP servers are not available on every plan, and OpenAI renames
+  these menus often, so if a label differs look for "custom MCP server" under Plugins):
+  1. Open **Plugins** on chatgpt.com, press **+** and choose **Add custom MCP server**.
+  2. Name: `Read Worthy`. Server URL: `<api-url>/mcp` (including `/mcp`).
+  3. Authentication: **OAuth**. Leave any client id or secret fields empty: the server
+     registers the client by itself.
+  4. Accept the risk notice and choose **Create as a plugin**. ChatGPT lists the 10 tools.
+  5. Sign in to Read Worthy in the window that opens (Google or email and password).
+  6. Open your plugins, open Read Worthy and install it. In a new chat type `@`, pick the
+     plugin and ask, for example, _"what should I read first to learn MCP?"_.
+
+  Read-only tools run without asking; tools that change data ask for confirmation. After
+  a server update, press **Refresh** on the plugin page and start a new chat.
+
 - **Claude Code:** `claude mcp add --transport http read-worthy <api-url>/mcp`, then run
   `/mcp` inside Claude Code and choose to authenticate.
 - **Kiro:** in `~/.kiro/settings/mcp.json` add `"read-worthy": { "url": "<api-url>/mcp" }`

@@ -2,7 +2,7 @@
 schemaVersion: '1.0'
 id: 'read-worthy'
 slug: 'read-worthy'
-reviewStatus: 'in-review'
+reviewStatus: 'approved'
 lastReviewedAt: '2026-12-10'
 ---
 
@@ -75,7 +75,7 @@ Los límites de confianza son sencillos. Toda ruta de la API está tras el autho
 
 **Entrega.** Un único workflow de GitHub Actions ejecuta Lint, Tests y Build en las pull requests y en los push a `main`, y despliega a producción solo desde `main` o con un lanzamiento manual sobre `main`. El camino de `develop` y `test` existe en el workflow, pero el entorno de test no está en uso (`.github/workflows/pipeline.yml:3-8`, `.github/workflows/pipeline.yml:163-166`). El despliegue se autentica en AWS con OIDC y ejecuta `scripts/deploy.sh`, que omite los stacks cuyas entradas no han cambiado (`.github/workflows/pipeline.yml:192-203`, `scripts/deploy.sh:11`). Toda la infraestructura es CDK y los stacks se etiquetan por tipo (`infra/cdk/bin/app.ts:45`).
 
-**Tests.** Hay tests de Jest en el backend y de Vitest en el frontend (`.github/workflows/pipeline.yml:54-74`). Los tests basados en propiedades con fast-check cubren el scoring, la canonicalización de URL, los ciclos de ida y vuelta de documentos y la conservación de los contadores del worker (`backend/src/__tests__/scoring.property.test.ts`, `backend/src/__tests__/url.property.test.ts`, `backend/src/__tests__/worker.counters.property.test.ts`). Las funciones de la versión 2.0 tienen sus propios tests de objetivos, temas y planes, exportación a Markdown y permisos de mutación de documentos (`backend/src/__tests__/focus.test.ts`, `backend/src/__tests__/topics-plans.test.ts`, `backend/src/__tests__/markdown-export.test.ts`, `backend/src/__tests__/documents.mutations.permissions.test.ts`, `frontend/src/pages/app/ExploreAndPlans.test.tsx`). Un conjunto de casos de referencia de recomendaciones se ejecuta en CI contra el scorer determinista, y los mismos casos pueden ejecutarse contra Bedrock bajo demanda con `npm run eval:recommendations` (`backend/src/__tests__/recommendation-quality.test.ts:9`, `backend/package.json:11`). La ejecución contra Bedrock es manual y no forma parte de CI.
+**Tests.** Hay tests de Jest en el backend y de Vitest en el frontend (`.github/workflows/pipeline.yml:54-74`). Los tests basados en propiedades con fast-check cubren el scoring, la canonicalización de URL, los ciclos de ida y vuelta de documentos y la conservación de los contadores del worker (`backend/src/__tests__/scoring.property.test.ts`, `backend/src/__tests__/url.property.test.ts`, `backend/src/__tests__/worker.counters.property.test.ts`). Las funciones de objetivos de aprendizaje tienen sus propios tests de objetivos, temas y planes, exportación a Markdown y permisos de mutación de documentos (`backend/src/__tests__/focus.test.ts`, `backend/src/__tests__/topics-plans.test.ts`, `backend/src/__tests__/markdown-export.test.ts`, `backend/src/__tests__/documents.mutations.permissions.test.ts`, `frontend/src/pages/app/ExploreAndPlans.test.tsx`). Un conjunto de casos de referencia de recomendaciones se ejecuta en CI contra el scorer determinista, y los mismos casos pueden ejecutarse contra Bedrock bajo demanda con `npm run eval:recommendations` (`backend/src/__tests__/recommendation-quality.test.ts:9`, `backend/package.json:11`). La ejecución contra Bedrock es manual y no forma parte de CI.
 
 **Controles locales.** Un hook de pre-push ejecuta `npm run validate` (build de shared, lint, lint de CSS, typecheck, comprobación de formato y tests) sobre los commits que se suben, en un worktree temporal cuando el árbol de trabajo tiene cambios locales (`.husky/pre-push:3`, `package.json:32`).
 
@@ -87,16 +87,28 @@ Los límites de confianza son sencillos. Toda ruta de la API está tras el autho
 
 ## 7. Costes y uso
 
-**No se ha accedido a la facturación, a Cost Explorer ni a la analítica de uso para este case study. Aquí no se indica ninguna cifra de coste ni de uso.**
+**Los costes salen de AWS Cost Explorer, en solo lectura, consultado el 10 de diciembre de 2026 con permiso del propietario [owner-confirmed: 2026-12-10]. No se accedió a la analítica de uso, así que no se indica ninguna cifra de uso.**
+
+Las cifras cubren los recursos con la etiqueta `project=read-worthy`, como coste sin mezclar antes de créditos, en USD:
+
+| Periodo                                       | Coste               |
+| --------------------------------------------- | ------------------- |
+| Octubre de 2026                               | $0.12               |
+| Noviembre de 2026                             | $0.45               |
+| Del 1 al 9 de diciembre de 2026               | $0.04 (provisional) |
+| Total, del 30 de septiembre al 9 de diciembre | $0.61               |
+
+Por servicio en el mismo periodo: Secrets Manager $0.51, SQS $0.07, DynamoDB $0.02 y Bedrock $0.01. API Gateway y S3 están por debajo de $0.01 cada uno, y Lambda, CloudFront y Cognito se redondean a $0.00. La partida mayor es un secreto de Secrets Manager que guardaba los tokens de repositorios privados hasta que un despliegue de CloudFormation lo sustituyó por un parámetro de SSM el 2 de diciembre de 2026. Ya no existe (`infra/cdk/lib/api-stack.ts:100-107`).
+
+Se aplican tres límites. Lo que no lleva la etiqueta del proyecto no está incluido. El gasto de Bedrock se atribuye al proyecto solo desde el 14 de noviembre de 2026, cuando se desplegó el application inference profile, así que el uso anterior del modelo no está separado (`infra/cdk/lib/bedrock-profile.ts:19-27`). El periodo corresponde a una sola app con poco uso, así que los totales no deben extrapolarse.
 
 El código muestra qué impulsa el coste:
 
-- Bedrock es el coste variable: por documento analizado hay una llamada de extracción, una de scoring y una de explicación, con reintentos. Los objetivos añaden una llamada pequeña por objetivo creado o editado, y organizar temas añade una llamada por petición. Las recomendaciones por objetivo, los planes y la exportación a Markdown son deterministas y no cuestan llamadas al modelo (`docs/v2-roadmap.md:7-13`) (`backend/src/handlers/analysis-worker.ts:184`, `backend/src/handlers/analysis-worker.ts:236`). El modelo es Amazon Nova 2 Lite mediante un inference profile global (`infra/cdk/lib/api-stack.ts:36`).
+- Bedrock es el coste variable: por documento analizado hay una llamada de extracción, una de scoring y una de explicación, con reintentos. Los objetivos añaden una llamada pequeña por objetivo creado o editado, y organizar temas añade una llamada por petición. Las recomendaciones por objetivo, los planes y la exportación a Markdown son deterministas y no hacen llamadas al modelo (`docs/v2-roadmap.md:7-13`, `backend/src/handlers/analysis-worker.ts:184`, `backend/src/handlers/analysis-worker.ts:236`). El modelo es Amazon Nova 2 Lite mediante un inference profile global (`infra/cdk/lib/api-stack.ts:36`).
 - Todo lo demás es de pago por petición: DynamoDB bajo demanda, Lambda en ARM64, SQS, S3 y CloudFront (`infra/cdk/lib/storage-stack.ts:26-30`).
 - Las protecciones que acotan el gasto: 100 URL nuevas por usuario y día, 500 URL por lote, concurrencia reservada de 5 en el worker, un límite de 50 peticiones por segundo en la API y un id de documento que deduplica (`shared/src/constants.ts:16`, `backend/src/handlers/imports.ts:42`, `infra/cdk/lib/api-stack.ts:149-151`, `shared/src/url.ts:60-67`).
-- El gasto de Bedrock se puede atribuir por etiquetas gracias al application inference profile, pero solo para el uso posterior a su despliegue (`infra/cdk/lib/bedrock-profile.ts:19-27`).
 
-La app alojada se describe como gratuita con límite diario y financiada por su propietario, mientras que una copia autoalojada se ejecuta con la factura de AWS de quien la instala (`INSTALL.md:8`). El coste mensual real y las cifras de usuarios deben salir de Cost Explorer y de la analítica cuando el propietario los comparta.
+La app alojada se describe como gratuita con límite diario y financiada por su propietario, mientras que una copia autoalojada se ejecuta con la factura de AWS de quien la instala (`INSTALL.md:8`).
 
 ## 8. Retos y lecciones aprendidas
 
@@ -115,7 +127,7 @@ Lo que no se hizo: el repositorio no tiene prueba de carga, medición de costes 
 
 Lo entregado, según el historial de Git (no según telemetría de producción): el primer commit es del 30 de septiembre de 2026, la versión 1.0.0 se etiquetó el 5 de octubre de 2026 y la 1.3.0 el 2 de diciembre de 2026. Los commits por mes son 27 en octubre, 16 en noviembre y 55 en diciembre hasta el día 10. La extensión de navegador (3 de octubre), el servidor MCP y el Kiro Power (4 de octubre), el resumen semanal por correo (25 de octubre), la cola de importaciones aplazadas (29 de octubre) y la atribución de costes de Bedrock (14 de noviembre) tienen cada uno su commit. La versión 1.3.0 añadió la herramienta MCP `organize_document` y un resumen por correo rediseñado (commits `b483fea` y `4d0ec6b`).
 
-Tras la etiqueta 1.3.0, el 9 y el 10 de diciembre llegó el trabajo de la versión 2.0, que está en `main` y sin etiquetar: objetivos de aprendizaje en la página For you (`9b40bcf`), acciones rápidas, edición de temas, Explore topics y planes de lectura (`bd64e74`), exportación a Markdown y una coincidencia por objetivo más estricta basada en mediciones sobre una biblioteca real (`b5b8d1d`), y una segunda ronda de cambios de coincidencia y agrupación de temas (`69650b7`, `2115efe`). Añadió cuatro Lambdas y cinco herramientas MCP (`infra/cdk/lib/api-stack.ts:285-333`, `mcp-server/src/tools.ts:468-530`).
+Tras la etiqueta 1.3.0, el 9 y el 10 de diciembre llegó el trabajo de objetivos de aprendizaje, llamado 2.0 en el documento de hoja de ruta, que está en `main` y sin etiquetar: objetivos de aprendizaje en la página For you (`9b40bcf`), acciones rápidas, edición de temas, Explore topics y planes de lectura (`bd64e74`), exportación a Markdown y una coincidencia por objetivo más estricta basada en mediciones sobre una biblioteca real (`b5b8d1d`), y una segunda ronda de cambios de coincidencia y agrupación de temas (`69650b7`, `2115efe`). Añadió cuatro Lambdas y cinco herramientas MCP (`infra/cdk/lib/api-stack.ts:285-333`, `mcp-server/src/tools.ts:468-530`).
 
 Planificado o aplazado, según consta en el repositorio: el backlog ordenado de la hoja de ruta incluye un conjunto de referencia por objetivo, sugerencias de fusión de temas, más peso para las etiquetas y correcciones de temas del usuario, dependencias entre elementos del plan a partir de requisitos explícitos, el chat Ask Read Worthy y una descarga en zip o sincronización con un vault para la exportación a Markdown. La novedad semántica con embeddings sigue tras `EMBEDDINGS_ENABLED`, desactivado (`docs/v2-roadmap.md:62-69`, `infra/cdk/lib/api-stack.ts:356`). Son intenciones, no compromisos. Las recomendaciones de esta revisión están en la auditoría interna, no en este informe.
 

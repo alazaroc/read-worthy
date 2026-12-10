@@ -86,6 +86,21 @@ test('/mcp lists the ten tools for a signed-in caller', async () => {
   assert.ok(tools.includes('get_contextual_recommendations'));
 });
 
+test('tools declare whether they only read, so clients can skip confirmation', async () => {
+  const { handler } = setup();
+  const res = await handler(mcpPost(rpc('tools/list')));
+  const byName = Object.fromEntries(
+    JSON.parse(res.body).result.tools.map(
+      (t: { name: string; annotations: { readOnlyHint: boolean } }) => [t.name, t.annotations]
+    )
+  );
+  assert.equal(byName.list_topics.readOnlyHint, true);
+  assert.equal(byName.export_markdown.readOnlyHint, true);
+  assert.equal(byName.organize_document.readOnlyHint, false);
+  assert.equal(byName.submit_urls.readOnlyHint, false);
+  assert.equal(byName.get_contextual_recommendations.readOnlyHint, false);
+});
+
 test('a tool call reaches the API with the caller token', async () => {
   const { handler, calls } = setup(
     () =>
