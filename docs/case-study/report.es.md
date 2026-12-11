@@ -2,8 +2,8 @@
 schemaVersion: '1.0'
 id: 'read-worthy'
 slug: 'read-worthy'
-reviewStatus: 'in-review'
-lastReviewedAt: '2026-12-10'
+reviewStatus: 'approved'
+lastReviewedAt: '2026-12-11'
 ---
 
 # Read Worthy
@@ -14,7 +14,7 @@ lastReviewedAt: '2026-12-10'
 
 Read Worthy es una aplicación web serverless que reduce el backlog de lectura. El usuario describe una vez qué sabe ya, qué está aprendiendo y qué le interesa, y después pega hasta 500 enlaces por lote (`backend/src/handlers/imports.ts:42`). Cada enlace se descarga, se analiza y recibe un veredicto (Read, Skim o Skip), una puntuación de prioridad de 0 a 100 y una razón escrita, en lugar de limitarse a guardarse. El objetivo del producto es ahorrar atención, no almacenar contenido (`README.md:5`).
 
-La versión del paquete es la 1.3.0 (`package.json:3`) y la última etiqueta de Git es `v1.3.0`. Desde esa etiqueta, `main` ha ganado una segunda capa de funciones que aún no se han publicado: objetivos de aprendizaje, exploración de temas, planes de lectura y exportación a Markdown (`docs/v2-roadmap.md:3-14`). El repositorio incluye una PWA en React, una API HTTP, un worker de análisis asíncrono, resúmenes por correo, un servidor MCP con diez herramientas para agentes, en local o como endpoint remoto, y una extensión opcional de navegador (`mcp-server/src/tools.ts:419-530`, `browser-extension/manifest.json:2-4`). El código es de código abierto con licencia MIT y además funciona como app alojada en `read.playingaws.com` (`README.md:9`). Este informe refleja el repositorio a 10 de diciembre de 2026. No se ha accedido al entorno de producción, a la facturación ni a la analítica.
+La versión actual es la 2.0.0 (`package.json:3`), etiquetada el 10 de diciembre de 2026. Añade una segunda capa sobre el scoring: objetivos de aprendizaje, exploración de temas, planes de lectura y exportación a Markdown (`docs/v2-roadmap.md:3-14`). El repositorio incluye una PWA en React, una API HTTP, un worker de análisis asíncrono, resúmenes por correo, un servidor MCP con diez herramientas para agentes, en local o como endpoint remoto, y una extensión opcional de navegador (`mcp-server/src/tools.ts:419-530`, `browser-extension/manifest.json:2-4`). El código es de código abierto con licencia MIT y además funciona como app alojada en `read.playingaws.com` (`README.md:9`). Este informe refleja el repositorio a 11 de diciembre de 2026. Los costes y el uso se leyeron de AWS en solo lectura (sección 7).
 
 ## 2. Problema y motivación
 
@@ -138,7 +138,7 @@ Lo que no se hizo: el repositorio no tiene prueba de carga, medición de costes 
 
 Lo entregado, según el historial de Git (no según telemetría de producción): el primer commit es del 30 de septiembre de 2026, la versión 1.0.0 se etiquetó el 5 de octubre de 2026 y la 1.3.0 el 2 de diciembre de 2026. Los commits por mes son 27 en octubre, 16 en noviembre y 55 en diciembre hasta el día 10. La extensión de navegador (3 de octubre), el servidor MCP y el Kiro Power (4 de octubre), el resumen semanal por correo (25 de octubre), la cola de importaciones aplazadas (29 de octubre) y la atribución de costes de Bedrock (14 de noviembre) tienen cada uno su commit. La versión 1.3.0 añadió la herramienta MCP `organize_document` y un resumen por correo rediseñado.
 
-Tras la etiqueta 1.3.0, el 9 y el 10 de diciembre llegó el trabajo de objetivos de aprendizaje, llamado 2.0 en el documento de hoja de ruta, que está en `main` y sin etiquetar: objetivos de aprendizaje en la página For you, acciones rápidas, edición de temas, Explore topics y planes de lectura, exportación a Markdown y una coincidencia por objetivo más estricta basada en mediciones sobre una biblioteca real, y una segunda ronda de cambios de coincidencia y agrupación de temas. El 10 de diciembre el servidor MCP ganó además un endpoint remoto con inicio de sesión en el navegador. En conjunto se añadieron cinco Lambdas y seis herramientas MCP (`infra/cdk/lib/api-stack.ts:342-390`, `mcp-server/src/tools.ts:468-530`).
+La versión 2.0.0, etiquetada el 10 de diciembre de 2026, trajo el trabajo de objetivos de aprendizaje: objetivos de aprendizaje en la página For you, acciones rápidas, edición de temas, Explore topics y planes de lectura, exportación a Markdown y una coincidencia por objetivo más estricta basada en mediciones sobre una biblioteca real, y una segunda ronda de cambios de coincidencia y agrupación de temas. El 10 de diciembre el servidor MCP ganó además un endpoint remoto con inicio de sesión en el navegador. En conjunto se añadieron cinco Lambdas y seis herramientas MCP (`infra/cdk/lib/api-stack.ts:342-390`, `mcp-server/src/tools.ts:468-530`).
 
 Planificado o aplazado, según consta en el repositorio: el backlog ordenado de la hoja de ruta incluye un conjunto de referencia por objetivo, sugerencias de fusión de temas, más peso para las etiquetas y correcciones de temas del usuario, dependencias entre elementos del plan a partir de requisitos explícitos, el chat Ask Read Worthy y una descarga en zip o sincronización con un vault para la exportación a Markdown. La novedad semántica con embeddings sigue tras un flag de configuración desactivado (`docs/v2-roadmap.md:62-69`, `infra/cdk/lib/api-stack.ts:413`). Son intenciones, no compromisos. Las recomendaciones de esta revisión están en la auditoría interna, no en este informe.
 

@@ -1,13 +1,13 @@
 ---
 schemaVersion: '1.0'
 id: 'read-worthy'
-reviewStatus: 'in-review'
-reviewer: null
-reviewedAt: null
-approvedVisibility: null
-contentHash: null
-sourceHash: null
-sourceCommit: null
+reviewStatus: 'approved'
+reviewer: 'Alejandro Lázaro'
+reviewedAt: '2026-12-11'
+approvedVisibility: 'public'
+contentHash: 'sha256:04597e063d94e6d0a9f347deca1b7df86f0ae7b129ccfa7703edd5430eb742b5'
+sourceHash: 'sha256:f6d809cdace543cc2deeca1e050ddc24f35a75a48d69a5b58784a4c79f950ffb'
+sourceCommit: '9e3a3d67876a0781ac1356027051663b26fadba7'
 ---
 
 # Revisión interna del Project Case Study
@@ -88,3 +88,7 @@ Cambios desde la aprobación anterior:
 - Endpoint MCP remoto (Lambda nueva desde el 10-dic): secciones 1, 4 y 9, diagrama con 9 handlers, componente y hito en la línea temporal.
 - Galería del catálogo: 3 capturas nuevas con la cuenta de pruebas (objetivo, plan de lectura y Explore topics); `productGallery.maxItems` pasa a 8.
 - Referencias `path:line` de `api-stack.ts`, `auth-stack.ts` y `README.md` recalculadas.
+
+## Aprobación del 2026-12-11
+
+Versión 2.0.0 reflejada en el informe (sección 1 y 9) y en la línea temporal. Aprobado por Alejandro Lázaro tras su revisión («Ya lancé la release, actualiza a v2.0.0 y aprueba»).

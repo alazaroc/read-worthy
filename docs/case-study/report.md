@@ -2,8 +2,8 @@
 schemaVersion: '1.0'
 id: 'read-worthy'
 slug: 'read-worthy'
-reviewStatus: 'in-review'
-lastReviewedAt: '2026-12-10'
+reviewStatus: 'approved'
+lastReviewedAt: '2026-12-11'
 ---
 
 # Read Worthy
@@ -14,7 +14,7 @@ lastReviewedAt: '2026-12-10'
 
 Read Worthy is a serverless web app that reduces a reading backlog. A user describes once what they already know, what they are learning and what they care about, then pastes up to 500 links per batch (`backend/src/handlers/imports.ts:42`). Each link is fetched, analysed and given a verdict (Read, Skim or Skip), a 0 to 100 Priority score and a written reason, instead of being stored. The product goal is attention saved, not content stored (`README.md:5`).
 
-The package version is 1.3.0 (`package.json:3`), and the latest Git tag is `v1.3.0`. Since that tag, `main` has gained a second layer of features that are not released yet: learning goals, topic exploration, reading plans and a Markdown export (`docs/v2-roadmap.md:3-14`). The repository ships a React PWA, an HTTP API, an asynchronous analysis worker, email digests, an MCP server with ten tools for agents, available locally or as a remote endpoint, and an optional browser extension (`mcp-server/src/tools.ts:419-530`, `browser-extension/manifest.json:2-4`). The code is open source under the MIT licence and also runs as a hosted app at `read.playingaws.com` (`README.md:9`). This report reflects the repository on 10 December 2026. The production environment, billing and analytics were not accessed.
+The current version is 2.0.0 (`package.json:3`), tagged on 10 December 2026. It adds a second layer on top of the scoring: learning goals, topic exploration, reading plans and a Markdown export (`docs/v2-roadmap.md:3-14`). The repository ships a React PWA, an HTTP API, an asynchronous analysis worker, email digests, an MCP server with ten tools for agents, available locally or as a remote endpoint, and an optional browser extension (`mcp-server/src/tools.ts:419-530`, `browser-extension/manifest.json:2-4`). The code is open source under the MIT licence and also runs as a hosted app at `read.playingaws.com` (`README.md:9`). This report reflects the repository on 11 December 2026. Costs and usage were read from AWS in read-only mode (section 7).
 
 ## 2. Problem & Motivation
 
@@ -138,7 +138,7 @@ What was not done: the repository has no load test, no cost measurement and no p
 
 Shipped, from the Git history (not from production telemetry): the first commit is dated 30 September 2026, version 1.0.0 is tagged on 5 October 2026 and version 1.3.0 on 2 December 2026. Commits per month are 27 in October, 16 in November and 55 in December up to the 10th. The browser extension (3 October), the MCP server and Kiro Power (4 October), the weekly email digest (25 October), the deferred-import queue (29 October) and Bedrock cost attribution (14 November) each have their own commit. Version 1.3.0 added the `organize_document` MCP tool and a reworked digest.
 
-After the 1.3.0 tag, 9 and 10 December brought the learning-goals work, called 2.0 in the roadmap document, which is on `main` and not tagged: learning goals on the For you page, quick actions, topic editing, Explore topics and reading plans, Markdown export and stricter goal matching based on real-library measurements, and a second round of matching and topic-grouping changes. On 10 December the MCP server also gained a remote endpoint with sign-in through the browser. Together these added five Lambdas and six MCP tools (`infra/cdk/lib/api-stack.ts:342-390`, `mcp-server/src/tools.ts:468-530`).
+Version 2.0.0, tagged on 10 December 2026, brought the learning-goals work: learning goals on the For you page, quick actions, topic editing, Explore topics and reading plans, Markdown export and stricter goal matching based on real-library measurements, and a second round of matching and topic-grouping changes. On 10 December the MCP server also gained a remote endpoint with sign-in through the browser. Together these added five Lambdas and six MCP tools (`infra/cdk/lib/api-stack.ts:342-390`, `mcp-server/src/tools.ts:468-530`).
 
 Planned or deferred, as recorded in the repository: the ordered backlog in the roadmap lists a golden set per goal, suggested topic merges, more weight for the user's own labels and topic corrections, plan dependencies from explicit prerequisite claims, the Ask Read Worthy chat and a zip download or vault sync for the Markdown export. Semantic novelty with embeddings remains behind a feature flag that is off (`docs/v2-roadmap.md:62-69`, `infra/cdk/lib/api-stack.ts:413`). These are intentions, not commitments. Recommendations from this review are listed in the internal audit, not in this report.
 
