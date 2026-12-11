@@ -134,7 +134,7 @@ mark() {
 
 deploy_backend() {
   local fp
-  fp=$(fingerprint "$ENV" infra/cdk backend shared package-lock.json)
+  fp=$(fingerprint "$ENV" infra/cdk backend shared mcp-server package-lock.json)
   if ! changed "backend-$ENV" "$fp"; then
     echo "▶ Backend unchanged — skipping (set FORCE_DEPLOY=true to force)"
     return
