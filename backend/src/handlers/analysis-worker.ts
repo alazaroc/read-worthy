@@ -123,12 +123,18 @@ async function processRecord(record: SQSRecord): Promise<void> {
  *   holding completed content. Fully fixing this needs a transaction across two
  *   tables; the window is narrow and the invariant that matters (conservation)
  *   is preserved.
- * - `bumpStateCount` idempotency: on an SQS redrive after a successful terminal
- *   write, the per-owner COUNTS aggregate could be incremented twice. Making it
- *   idempotent requires a guarded transition that changes the write model the
- *   counter property test depends on, so it is deferred rather than risked here.
+ * - Redelivery: a message redelivered after the document already reached
+ *   `completed` is acknowledged without touching counters (see the guard at the
+ *   top of `processDocument`). A crash between `persistCompleted` and the counter
+ *   updates is the only remaining window and would under-count by one.
  */
 async function processDocument(msg: AnalysisMessage): Promise<void> {
+  // 0. Idempotency: reanalyze resets the document to `pending` before it
+  // enqueues, so a `completed` document here means SQS redelivered a message
+  // that already succeeded. Counting it again would double the batch and COUNTS.
+  const existing = await getDocument(msg.documentId);
+  if (existing?.status === 'completed' && existing.ownerId === msg.ownerId) return;
+
   // 1. pending → processing (atomic counter move on the batch).
   await moveCounters(msg.batchId, 'pending', 'processing');
 

@@ -454,3 +454,29 @@ describe('worker — bedrockScore drives scores and reasoning becomes the explan
     expect(doc.status).toBe('completed');
   });
 });
+
+// --- Redelivery is idempotent ----------------------------------------------
+describe('worker — a redelivered message does not count the document twice', () => {
+  it('leaves batch counters and the COUNTS aggregate unchanged on the second delivery', async () => {
+    retrieveReadable.mockResolvedValue({
+      text: 'Readable article text. '.repeat(50),
+      metadata: { sourceDomain: 'example.com' },
+    });
+
+    await runOne();
+    const batchAfterFirst = { ...store.batches.get(BATCH)! };
+    const countsAfterFirst = { ...store.counts.get(`COUNTS#${OWNER}`) };
+    const extractCalls = bedrockExtract.mock.calls.length;
+
+    const res = await runOne();
+
+    expect(res.batchItemFailures).toEqual([]);
+    const batchAfterSecond = store.batches.get(BATCH)!;
+    expect(batchAfterSecond.completed).toBe(batchAfterFirst.completed);
+    expect(batchAfterSecond.processing).toBe(batchAfterFirst.processing);
+    expect(batchAfterSecond.pending).toBe(batchAfterFirst.pending);
+    expect(store.counts.get(`COUNTS#${OWNER}`)).toEqual(countsAfterFirst);
+    expect(countsAfterFirst.total).toBe(1);
+    expect(bedrockExtract.mock.calls.length).toBe(extractCalls);
+  });
+});
