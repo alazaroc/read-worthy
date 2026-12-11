@@ -4,6 +4,7 @@ import { Match, Template } from 'aws-cdk-lib/assertions';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { StorageStack } from '../lib/storage-stack';
 import { ApiStack } from '../lib/api-stack';
+import { AuthStack } from '../lib/auth-stack';
 import { ResourceNaming } from '../lib/naming';
 
 // Stub NodejsFunction bundling so `Template.fromStack(ApiStack)` synthesizes
@@ -269,4 +270,24 @@ describeApi('ApiStack (SQS worker + DLQ + Bedrock IAM)', () => {
       })
     );
   });
+});
+
+// ── AuthStack: the client must never write role claims, or any user could make
+// themselves ADMIN with UpdateUserAttributes (the backend trusts custom:role).
+describe('AuthStack (client attribute permissions)', () => {
+  for (const context of [{}, { googleClientId: 'id', googleClientSecret: 'secret' }]) {
+    test(`no app client can write custom attributes (${Object.keys(context).length ? 'with' : 'without'} Google)`, () => {
+      const app = new cdk.App({ context });
+      const naming = makeNaming();
+      const template = Template.fromStack(
+        new AuthStack(app, naming.standard('auth'), { env: synthEnv, naming })
+      );
+      const clients = Object.values(template.findResources('AWS::Cognito::UserPoolClient'));
+      expect(clients.length).toBeGreaterThan(0);
+      for (const client of clients) {
+        const writable: string[] = client.Properties.WriteAttributes ?? [];
+        expect(writable.filter((name) => name.startsWith('custom:'))).toEqual([]);
+      }
+    });
+  }
 });

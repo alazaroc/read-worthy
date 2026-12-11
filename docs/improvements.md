@@ -5,8 +5,6 @@ Fruto de la revisión del código y de la documentación. Solo lo pendiente: cua
 
 ## Prioridad alta
 
-- **Cualquier usuario registrado puede hacerse ADMIN.** El app client de Cognito deja escribir `custom:role` (`writeAttributes`) y el backend decide el rol leyendo ese claim del token; como el registro es público, cualquiera puede llamar a `UpdateUserAttributes` y quitarse el límite diario de importaciones. Quitar `custom:role` de `writeAttributes` (dejarlo solo en `readAttributes`). Evidencia: `infra/cdk/lib/auth-stack.ts:167-169`, `backend/src/lib/auth.ts:24`.
-
 - **Registro público sin verificación de correo.** El pre-signup autoconfirma la cuenta y no verifica el email, así que la verificación no actúa como barrera contra abuso; las únicas protecciones son el límite diario y el de la ruta. Valorar exigir verificación o un control adicional (la decisión de dejarlo así sigue marcada como inferencia, sin confirmar). Evidencia: `backend/src/handlers/pre-signup.ts:29`, `backend/src/handlers/pre-signup.ts:30`.
 
 ## Prioridad media

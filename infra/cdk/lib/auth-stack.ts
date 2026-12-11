@@ -164,9 +164,12 @@ export class AuthStack extends cdk.Stack {
         .withCustomAttributes('role'),
       // Cognito only stores a Google-mapped attribute if the client can write
       // it; without `profilePicture` here the photo is silently dropped.
-      writeAttributes: new cognito.ClientAttributes()
-        .withStandardAttributes({ email: true, profilePicture: true })
-        .withCustomAttributes('role'),
+      // `custom:role` is read-only for the client: only the admin API (IAM) sets it,
+      // otherwise any user could promote themselves with UpdateUserAttributes.
+      writeAttributes: new cognito.ClientAttributes().withStandardAttributes({
+        email: true,
+        profilePicture: true,
+      }),
     });
 
     // App client for the remote MCP endpoint (ChatGPT and other cloud MCP clients). Public
