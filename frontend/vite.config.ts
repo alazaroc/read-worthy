@@ -34,8 +34,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      // "prompt": the user decides when to update (avoids surprise reloads).
-      registerType: 'prompt',
+      // "autoUpdate": the new service worker installs on its own (STANDARD F1).
+      registerType: 'autoUpdate',
       includeAssets: ['logo.svg', 'apple-touch-icon.png'],
       manifest: {
         id: '/',

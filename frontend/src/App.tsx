@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { configureAmplify } from './lib/amplify';
 import { AuthProvider } from './context/AuthContext';
-import { ReloadPrompt } from './components/ReloadPrompt';
+import { RegisterServiceWorker } from './components/RegisterServiceWorker';
 import ProtectedRoute from './components/ProtectedRoute';
 import AppLayout from './pages/app/AppLayout';
 import LoginPage from './pages/auth/LoginPage';
@@ -24,7 +24,7 @@ configureAmplify();
 export default function App() {
   return (
     <AuthProvider>
-      <ReloadPrompt />
+      <RegisterServiceWorker />
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<LandingPage />} />
