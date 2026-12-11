@@ -5,9 +5,9 @@ reviewStatus: 'approved'
 reviewer: 'Alejandro Lázaro'
 reviewedAt: '2026-12-11'
 approvedVisibility: 'public'
-contentHash: 'sha256:04597e063d94e6d0a9f347deca1b7df86f0ae7b129ccfa7703edd5430eb742b5'
-sourceHash: 'sha256:f6d809cdace543cc2deeca1e050ddc24f35a75a48d69a5b58784a4c79f950ffb'
-sourceCommit: '9e3a3d67876a0781ac1356027051663b26fadba7'
+contentHash: 'sha256:0fad2eab68f4f39bd9f4096616483883425a935adcfa5db65925e4f13a53c517'
+sourceHash: 'sha256:6fdc108f172d0376e24a08825e8c80f8ccd183b7764a0fd27bae8e1b6935b677'
+sourceCommit: '4a914a1b071baeac85bb4bd50050e19be6451069'
 ---
 
 # Revisión interna del Project Case Study

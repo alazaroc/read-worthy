@@ -1,8 +1,8 @@
 {
   "schemaVersion": "1.0",
   "id": "read-worthy",
-  "hash": "sha256:f6d809cdace543cc2deeca1e050ddc24f35a75a48d69a5b58784a4c79f950ffb",
-  "commit": "9e3a3d67876a0781ac1356027051663b26fadba7",
+  "hash": "sha256:6fdc108f172d0376e24a08825e8c80f8ccd183b7764a0fd27bae8e1b6935b677",
+  "commit": "4a914a1b071baeac85bb4bd50050e19be6451069",
   "fileCount": 215,
   "truncated": false,
   "files": [
@@ -160,7 +160,7 @@
     },
     {
       "path": "backend/src/__tests__/worker.unit.test.ts",
-      "sha256": "9c74bd90bd9325ca9537d77b0bb5fff1c7b371d711d7d38d7d548729df2306dd"
+      "sha256": "1a8fcb6bddeacaf610660c6cbec19014a5a744c26439976288d253e56bd7fd64"
     },
     {
       "path": "backend/src/__tests__/youtube.test.ts",
@@ -176,7 +176,7 @@
     },
     {
       "path": "backend/src/handlers/analysis-worker.ts",
-      "sha256": "5add30b3bf9ebd6acc85446509f0d7735d4f67a0235356c55307a7c646503182"
+      "sha256": "5bd01f8e807bb6645217dcae4bbc2836af4a2a5cc16bfc4df5af928b94c55a37"
     },
     {
       "path": "backend/src/handlers/defer-processor.ts",
