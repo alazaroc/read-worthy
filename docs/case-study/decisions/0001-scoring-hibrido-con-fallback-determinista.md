@@ -30,4 +30,4 @@ Si las puntuaciones del modelo resultan estables en la evaluación con Bedrock y
 
 ## Evidencia
 
-`shared/src/scoring.ts:83-90`, `shared/src/scoring.ts:262-285`, `backend/src/handlers/analysis-worker.ts:251-253`, `backend/src/handlers/analysis-worker.ts:270`.
+`shared/src/scoring.ts:83-90`, `shared/src/scoring.ts:262-285`, `backend/src/handlers/analysis-worker.ts:257-259`, `backend/src/handlers/analysis-worker.ts:276`.

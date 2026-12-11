@@ -170,8 +170,8 @@
             "es": "Importar responde al instante. Una cola y un worker con concurrencia acotada analizan los enlaces en segundo plano, con reintentos y cola de mensajes fallidos, así que un enlace malo o un modelo con throttling no bloquea la app."
           },
           "tradeOff": {
-            "en": "Large batches finish later, and a redelivered message can double-count a counter.",
-            "es": "Los lotes grandes terminan más tarde, y un mensaje reentregado puede contar dos veces un contador."
+            "en": "Large batches finish later, and the worker must tolerate the same message arriving twice.",
+            "es": "Los lotes grandes terminan más tarde, y el worker tiene que tolerar que el mismo mensaje llegue dos veces."
           }
         },
         {
@@ -371,8 +371,8 @@
             "es": "Las colas entregan al menos una vez"
           },
           "summary": {
-            "en": "A redelivered message can double-count a per-user counter. It is documented and left as is, because the fix would change the write model.",
-            "es": "Un mensaje reentregado puede contar dos veces un contador por usuario. Está documentado y se deja así, porque la corrección cambiaría el modelo de escritura."
+            "en": "A redelivered message used to count a document twice. A check that skips documents already analysed fixed it without changing how the counters are written.",
+            "es": "Un mensaje reentregado contaba un documento dos veces. Una comprobación que salta los documentos ya analizados lo corrigió sin cambiar cómo se escriben los contadores."
           }
         }
       ]

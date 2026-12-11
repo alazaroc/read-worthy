@@ -22,7 +22,7 @@ Procesar en la propia petición (timeouts y throttling). Step Functions (más pi
 
 ## Consecuencias y trade-offs
 
-Los lotes grandes terminan más tarde. Riesgo documentado: una reentrega puede duplicar un contador agregado.
+Los lotes grandes terminan más tarde. Como SQS entrega al menos una vez, el worker salta los documentos ya completados para no duplicar contadores.
 
 ## Cuándo revisarla
 
