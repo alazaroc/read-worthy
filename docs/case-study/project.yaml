@@ -53,11 +53,10 @@ links:
 architecture:
   summary: "Static React PWA on S3 and CloudFront, an HTTP API with a Cognito JWT authorizer, SQS plus a Lambda worker for asynchronous analysis with Amazon Bedrock, DynamoDB for state, eight API Lambdas (including learning goals, topics, plans and Markdown export) and EventBridge-scheduled email jobs."
   # Editable source committed in this repository; never copied to the public export.
-  diagram: "architecture/architecture.drawio"
+  diagram: "../architecture/architecture.drawio"
   # Public SVG/PNG/WebP images. Only these are copied to export/assets/ and the blog.
   exports:
-    - "architecture/architecture.svg"
-    - "architecture/architecture.png"
+    - "../architecture/architecture.png"
 
 relatedArticles: []
 

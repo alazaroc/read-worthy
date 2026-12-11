@@ -53,7 +53,7 @@ Keep the best recommendations in **Favorites**, get optional weekly/monthly dige
 
 Hybrid by design: Bedrock semantically scores relevance, novelty and redundancy against your profile, while freshness, the final Priority (MKV) calculation and explicit-preference adjustments stay pure, reproducible code. Priority combines relevance, novelty and non-redundancy; freshness is a separate advisory signal. A deterministic scorer is kept as a fallback, so a Bedrock failure degrades gracefully instead of breaking. No idle cost when nobody's using it.
 
-![Read Worthy AWS architecture](docs/case-study/architecture/architecture.png)
+![Read Worthy AWS architecture](docs/architecture/architecture.png)
 
 - **Frontend** — React + Vite + Tailwind PWA, Cognito auth, on S3 + CloudFront.
 - **Backend** — TypeScript Lambdas (Node 26, ARM64), API Gateway HTTP API, SQS + a worker for async analysis, DynamoDB, S3, Amazon Bedrock.
@@ -99,13 +99,13 @@ This calls Bedrock (AWS credentials and `BEDROCK_MODEL_ID` required) and prints 
 
 ## Documentation
 
-| Document                                                                 | Contents                                     |
-| ------------------------------------------------------------------------ | -------------------------------------------- |
-| [INSTALL.md](INSTALL.md)                                                 | Deploy it on your own AWS account            |
-| [CONTRIBUTING.md](CONTRIBUTING.md)                                       | Local setup, checks and pull request rules   |
-| [SECURITY.md](SECURITY.md)                                               | Reporting vulnerabilities                    |
-| [docs/mcp.md](docs/mcp.md)                                               | MCP server, tools and Kiro Power             |
-| [Architecture diagram](docs/case-study/architecture/architecture.drawio) | Editable draw.io source of the diagram above |
+| Document                                                      | Contents                                     |
+| ------------------------------------------------------------- | -------------------------------------------- |
+| [INSTALL.md](INSTALL.md)                                      | Deploy it on your own AWS account            |
+| [CONTRIBUTING.md](CONTRIBUTING.md)                            | Local setup, checks and pull request rules   |
+| [SECURITY.md](SECURITY.md)                                    | Reporting vulnerabilities                    |
+| [docs/mcp.md](docs/mcp.md)                                    | MCP server, tools and Kiro Power             |
+| [Architecture diagram](docs/architecture/architecture.drawio) | Editable draw.io source of the diagram above |
 
 ---
 

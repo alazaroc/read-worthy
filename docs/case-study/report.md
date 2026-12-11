@@ -41,7 +41,7 @@ Constraints that shaped the design:
 
 ## 4. Architecture
 
-![Read Worthy AWS architecture](architecture/architecture.png)
+![Read Worthy AWS architecture](../architecture/architecture.png)
 
 The system has five parts, all defined in AWS CDK (`infra/cdk/lib/`).
 
