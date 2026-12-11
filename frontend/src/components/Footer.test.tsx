@@ -30,7 +30,7 @@ describe('Footer feedback link', () => {
     const nav = screen.getByRole('navigation');
     const text = nav.textContent ?? '';
     expect(text.indexOf('GitHub')).toBeLessThan(text.indexOf('Feedback'));
-    expect(text.indexOf('Feedback')).toBeLessThan(text.indexOf('v1.'));
+    expect(text.indexOf('Feedback')).toBeLessThan(text.search(/v\d+\./));
   });
 
   it('rejects a too-short description without calling the API', () => {
