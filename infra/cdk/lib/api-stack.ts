@@ -17,6 +17,7 @@ import { Construct } from 'constructs';
 import * as path from 'path';
 import { ResourceNaming } from './naming';
 import { BedrockProfile } from './bedrock-profile';
+import { BACKEND_HANDLERS, REPO_ROOT } from './paths';
 
 interface ApiStackProps extends cdk.StackProps {
   naming: ResourceNaming;
@@ -174,7 +175,7 @@ export class ApiStack extends cdk.Stack {
     ) =>
       new NodejsFunction(this, name, {
         functionName: naming.standard(name.toLowerCase().replace(/fn$/, '')),
-        entry: path.join(__dirname, '../../../backend/src/handlers', handlerFile),
+        entry: path.join(BACKEND_HANDLERS, handlerFile),
         handler: 'handler',
         runtime: lambda.Runtime.NODEJS_26_X,
         architecture: lambda.Architecture.ARM_64,
@@ -209,7 +210,7 @@ export class ApiStack extends cdk.Stack {
     if (mcpClientId) {
       const remoteMcpFn = new NodejsFunction(this, 'RemoteMcpFn', {
         functionName: naming.standard('remote-mcp'),
-        entry: path.join(__dirname, '../../../mcp-server/src/remote.ts'),
+        entry: path.join(REPO_ROOT, 'mcp-server/src/remote.ts'),
         handler: 'handler',
         runtime: lambda.Runtime.NODEJS_26_X,
         architecture: lambda.Architecture.ARM_64,
@@ -395,7 +396,7 @@ export class ApiStack extends cdk.Stack {
     // queue-triggered only.
     const analysisWorkerFn = new NodejsFunction(this, 'AnalysisWorkerFn', {
       functionName: naming.standard('analysis-worker'),
-      entry: path.join(__dirname, '../../../backend/src/handlers', 'analysis-worker.ts'),
+      entry: path.join(BACKEND_HANDLERS, 'analysis-worker.ts'),
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
@@ -468,7 +469,7 @@ export class ApiStack extends cdk.Stack {
 
     const digestFn = new NodejsFunction(this, 'DigestFn', {
       functionName: naming.standard('digest'),
-      entry: path.join(__dirname, '../../../backend/src/handlers', 'digest.ts'),
+      entry: path.join(BACKEND_HANDLERS, 'digest.ts'),
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
@@ -534,7 +535,7 @@ export class ApiStack extends cdk.Stack {
     // 00:00 UTC — so a user's saved links move as early as possible.
     const deferFn = new NodejsFunction(this, 'DeferProcessorFn', {
       functionName: naming.standard('defer-processor'),
-      entry: path.join(__dirname, '../../../backend/src/handlers', 'defer-processor.ts'),
+      entry: path.join(BACKEND_HANDLERS, 'defer-processor.ts'),
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,

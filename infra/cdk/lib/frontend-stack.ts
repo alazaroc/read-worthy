@@ -7,6 +7,7 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import { Construct } from 'constructs';
 import * as path from 'path';
 import { ResourceNaming } from './naming';
+import { CDK_LIB } from './paths';
 
 interface FrontendStackProps extends cdk.StackProps {
   naming: ResourceNaming;
@@ -36,7 +37,7 @@ export class FrontendStack extends cdk.Stack {
       functionName: naming.standard('security-headers'),
       runtime: cloudfront.FunctionRuntime.JS_2_0,
       code: cloudfront.FunctionCode.fromFile({
-        filePath: path.join(__dirname, 'cf-security-headers.js'),
+        filePath: path.join(CDK_LIB, 'cf-security-headers.js'),
       }),
     });
 

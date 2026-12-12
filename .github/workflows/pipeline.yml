@@ -101,6 +101,7 @@ jobs:
       - name: CDK synth (validate infrastructure)
         run: |
           cd infra/cdk
+          npm run build
           npx cdk synth --context env=prod --quiet
         env:
           CDK_DEFAULT_ACCOUNT: "000000000000"

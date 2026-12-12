@@ -7,6 +7,7 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { ResourceNaming } from './naming';
+import { BACKEND_HANDLERS } from './paths';
 
 interface AuthStackProps extends cdk.StackProps {
   naming: ResourceNaming;
@@ -56,7 +57,7 @@ export class AuthStack extends cdk.Stack {
     // non-blocking in-app banner instead). See backend/src/handlers/pre-signup.ts.
     const preSignUpFn = new NodejsFunction(this, 'PreSignUpFn', {
       functionName: naming.standard('pre-signup'),
-      entry: path.join(__dirname, '../../../backend/src/handlers/pre-signup.ts'),
+      entry: path.join(BACKEND_HANDLERS, 'pre-signup.ts'),
       handler: 'handler',
       runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,

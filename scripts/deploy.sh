@@ -150,6 +150,8 @@ deploy_backend() {
   # nothing to expire), then warm the credential cache and deploy the PREBUILT
   # assembly — that deploy's assume-role runs within milliseconds, inside the
   # token's lifetime.
+  echo "▶ Compilar CDK (tsc -> cdk.out/ts): cdk.json arranca el JS ya compilado"
+  (cd infra/cdk && npm run build)
   echo "▶ CDK synth (prebuild assembly, no AWS calls)"
   # shellcheck disable=SC2086
   (cd infra/cdk && npx cdk synth -q -c env="$ENV" $DOMAIN_CTX $GOOGLE_CTX $AWS_PROFILE_ARG)
